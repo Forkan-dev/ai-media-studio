@@ -159,6 +159,24 @@ export interface Clip extends PipelineItem {
   action: { type: string; line?: number } | null // a queued change at the gate
 }
 
+/** ClipForge: who talks over every Short (one for all videos). */
+export interface Commentator {
+  name: string
+  engine: 'kokoro' | 'chatterbox'
+  voice: string // kokoro preset voice
+  voice_ref: string | null // chatterbox: a sample to clone (null = its own voice)
+  speed: number // kokoro
+  exaggeration: number // chatterbox: emotion, 0.25-1
+  cfg_weight: number // chatterbox: pace, lower = faster
+  persona: string // how the lines are written
+}
+
+export interface CommentatorPage {
+  commentator: Commentator
+  sample: string | null // the uploaded sample, to listen to
+  kokoro_voices: string[]
+}
+
 export interface CommentaryLine {
   at: number // seconds from the clip's start
   text: string

@@ -3,7 +3,7 @@
  *  playhead; each part has its own framing (crop: drag the box, zoom; or fit: the whole picture), and can glide
  *  in from the part before. Apply sends all frames; the preview is made again. */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Crop, Maximize, Pause, Play, Scissors, Spline, Undo2, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Crop, Maximize, Pause, Play, Scissors, Spline, Undo2, X } from 'lucide-vue-next'
 import BaseButton from '@/components/BaseButton.vue'
 import type { Frame } from '@/api'
 import { box, frameAt, MAX_ZOOM, MIN_PART, partAt, partsOf, toFrames } from '@/framing'
@@ -47,16 +47,25 @@ function seek(s: number) {
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 
 // ---------- the part under the playhead ----------
-const selected = computed(() => partAt(parts.value, t.value))
+/** The part starting at the playhead (-1: the playhead is inside a part). */
+const startsHere = computed(() => parts.value.findIndex((p) => Math.abs(p.at - t.value) < MIN_PART))
+const atStart = computed(() => startsHere.value >= 0 || !canSplit.value)
+const selected = computed(() => (startsHere.value >= 0 ? startsHere.value : partAt(parts.value, t.value)))
 const part = computed(() => parts.value[selected.value]!)
 const partEnd = (i: number) => parts.value[i + 1]?.at ?? length.value
 const shown = computed(() => (playing.value ? frameAt(parts.value, t.value) : part.value))
 const rect = computed(() => box(shown.value, aspect.value))
+/** a glide needs a crop before: the part before this one, or (a new part from here) this one */
 const canGlide = computed(
-  () => selected.value > 0 && part.value.mode === 'crop' && parts.value[selected.value - 1]!.mode === 'crop',
+  () =>
+    part.value.mode === 'crop' &&
+    (!atStart.value || (selected.value > 0 && parts.value[selected.value - 1]!.mode === 'crop')),
 )
+/** A change at the playhead: to the part starting there, else to a new part from the playhead (like a
+ *  keyframe), so framing a later moment never overwrites the framing before it. */
 function set(change: Partial<Frame>) {
-  parts.value[selected.value] = { ...part.value, ...change }
+  const i = atStart.value ? selected.value : split()
+  parts.value[i] = { ...parts.value[i]!, ...change }
 }
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
@@ -98,10 +107,18 @@ const canSplit = computed(
     t.value <= length.value - MIN_PART &&
     parts.value.every((p) => Math.abs(p.at - t.value) >= MIN_PART),
 )
-function split() {
-  const at = Math.round(t.value * 100) / 100
-  const i = selected.value + 1
-  parts.value.splice(i, 0, { ...part.value, at, glide: false })
+/** A new part from the playhead, framed like the part it splits; returns its index. */
+function split(): number {
+  const at = Math.floor(t.value * 100) / 100 // never after the playhead: the playhead is inside the new part
+  const i = partAt(parts.value, t.value) + 1
+  parts.value.splice(i, 0, { ...parts.value[i - 1]!, at, glide: false })
+  return i
+}
+/** Jump to a part's start: back = this part's start (or, there already, the part before); next = the next part. */
+function step(by: -1 | 1) {
+  const back = atStart.value ? selected.value - 1 : selected.value
+  const i = Math.min(parts.value.length - 1, Math.max(0, by < 0 ? back : selected.value + 1))
+  seek(parts.value[i]!.at)
 }
 function merge(i: number) {
   parts.value.splice(i, 1) // the part joins the one before it
@@ -248,10 +265,19 @@ const reset = () => (parts.value = saved.value.map((p) => ({ ...p })))
 
     <!-- the selected part's framing -->
     <div class="space-y-3 rounded-lg border border-line bg-bg/40 p-3">
-      <p class="text-xs text-muted">
-        Part {{ selected + 1 }} of {{ parts.length }} ·
-        <span class="tabular-nums">{{ clock(part.at) }}–{{ clock(partEnd(selected)) }}</span>
-      </p>
+      <div class="flex items-center gap-1 text-xs text-muted">
+        <button class="step" title="Start of the part before" :disabled="selected === 0 && atStart" @click="step(-1)">
+          <ChevronLeft class="size-3.5" />
+        </button>
+        <span>
+          Part {{ selected + 1 }} of {{ parts.length }} ·
+          <span class="tabular-nums">{{ clock(part.at) }}–{{ clock(partEnd(selected)) }}</span>
+        </span>
+        <button class="step" title="Start of the next part" :disabled="selected === parts.length - 1" @click="step(1)">
+          <ChevronRight class="size-3.5" />
+        </button>
+        <span v-if="!atStart" class="ml-auto text-accent">A change starts a new part at {{ clock(t) }}</span>
+      </div>
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex rounded-lg bg-raised p-0.5">
           <button
@@ -279,7 +305,7 @@ const reset = () => (parts.value = saved.value.map((p) => ({ ...p })))
             </button>
           </div>
           <button
-            v-if="selected > 0"
+            v-if="selected > 0 || !atStart"
             class="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs transition disabled:opacity-40"
             :class="part.glide ? 'bg-accent/15 text-accent' : 'bg-raised text-muted hover:text-fg'"
             :disabled="!canGlide || disabled"
@@ -315,6 +341,10 @@ const reset = () => (parts.value = saved.value.map((p) => ({ ...p })))
 
 <style scoped>
 @reference '../../assets/main.css';
+
+.step {
+  @apply grid size-6 place-items-center rounded-md hover:bg-raised hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted;
+}
 
 .tool {
   @apply flex h-8 min-w-8 items-center justify-center rounded-lg bg-raised text-muted transition hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted;

@@ -1,4 +1,5 @@
-"""ClipForge settings (presets/clipforge.yaml): the commentator's voice and persona, and the Short's look."""
+"""ClipForge settings: the Short's look (presets/clipforge.yaml); the commentator's voice (saved in the database,
+set on the Voice page; the defaults here are the first one)."""
 from functools import cache
 from typing import Literal
 
@@ -17,14 +18,21 @@ def check_length(start: float, end: float) -> None:
         raise InvalidInputError(f"A clip is {SHORT_MIN_SECONDS} seconds to {SHORT_MAX_SECONDS // 60} minutes")
 
 
+DEFAULT_PERSONA = (
+    "A high-energy adult gaming streamer reacting live. Loud, quick, genuinely hyped; laughs at fails, gasps at "
+    "crashes, roasts bad plays with dry humour. Short punchy lines, natural slang, never robotic. Never reads what "
+    "is on screen, never explains controls, never says \"subscribe\".")
+
+
 class Commentator(BaseModel):
-    persona: str
+    """The voice and persona of the commentary (a value: the pipeline gets it, the database keeps it)."""
+    persona: str = Field(DEFAULT_PERSONA, min_length=10, max_length=1000)
     engine: Literal["kokoro", "chatterbox"] = "chatterbox"
-    voice: str = "am_puck"
-    voice_ref: str | None = None
-    speed: float = Field(1.0, ge=0.5, le=2)
-    exaggeration: float = Field(0.7, ge=0.25, le=1)
-    cfg_weight: float = Field(0.3, ge=0, le=1)
+    voice: str = "am_fenrir"  # kokoro
+    voice_ref: str | None = None  # chatterbox: a sample to clone (None = its own voice)
+    speed: float = Field(1.1, ge=0.5, le=2)  # kokoro
+    exaggeration: float = Field(0.8, ge=0.25, le=1)  # chatterbox: emotion
+    cfg_weight: float = Field(0.3, ge=0, le=1)  # chatterbox: pace (lower = faster, more dramatic)
 
 
 class Look(BaseModel):
@@ -37,7 +45,6 @@ class Look(BaseModel):
 
 
 class ClipForgeConfig(BaseModel):
-    commentator: Commentator
     look: Look = Look()
 
 

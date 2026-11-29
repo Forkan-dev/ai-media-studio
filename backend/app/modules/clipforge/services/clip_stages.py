@@ -1,12 +1,13 @@
 """A clip's steps: analyze (AI watches, sets cut + title) -> cut (gate) -> audio (gate) -> commentary (gate)
 -> render (gate). Each stage reads the clip's columns (cut, title, mix), so the human's edits are used."""
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.core.clients.llm import unload
 from app.core.pipeline import NOTES_FILE, Stage
 from app.core.progress import Report, noop
-from app.modules.clipforge.config import ClipForgeConfig
+from app.modules.clipforge.config import ClipForgeConfig, Commentator
 from app.modules.clipforge.models import Clip, Source
 from app.modules.clipforge.pipeline import analyze, commentary, separate
 from app.modules.clipforge.pipeline.final import FINAL, render_final
@@ -25,6 +26,7 @@ class ClipContext:
     source: Source
     folder: Path
     config: ClipForgeConfig
+    commentator: Callable[[], Commentator]  # read when the commentary is recorded (the Voice page may change it)
     report: Report = field(default=noop)
 
     @property
@@ -126,7 +128,7 @@ class CommentaryStage(Stage[ClipContext]):
         a = analyze.load(ctx.folder)
         if a is None:
             raise FileNotFoundError("No analysis: reopen the analyze step")
-        c, voice = ctx.clip, ctx.config.commentator
+        c, voice = ctx.clip, ctx.commentator()
         a = analyze.cover(a, ctx.video, ctx.audio, ctx.source.title, c.start, c.end, ctx.report)
         analyze.save(ctx.folder, a)
         ctx.report("Writing the commentary")
@@ -138,7 +140,7 @@ class CommentaryStage(Stage[ClipContext]):
     def run_action(self, ctx: ClipContext, action: dict) -> None:
         if action["type"] != "rerecord":
             return super().run_action(ctx, action)
-        commentary.rerecord(ctx.folder, action["line"], action.get("text", ""), ctx.config.commentator)
+        commentary.rerecord(ctx.folder, action["line"], action.get("text", ""), ctx.commentator())
 
 
 class RenderStage(Stage[ClipContext]):

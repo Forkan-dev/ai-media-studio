@@ -90,3 +90,21 @@ async def redo_clip(clip_id: int, notes: str) -> dict:
 
 async def reopen_clip(clip_id: int, stage: str) -> dict:
     return await system.post(f"{BASE}/clips/{clip_id}/reopen/{stage}")
+
+
+# ---------- commentator ----------
+
+async def commentator() -> dict:
+    return await system.get(f"{BASE}/commentator")
+
+
+async def update_commentator(body: dict[str, Any]) -> dict:
+    return await system.put(f"{BASE}/commentator", body)
+
+
+async def preview_voice(body: dict[str, Any]) -> dict:
+    return await system.post(f"{BASE}/commentator/preview", body)
+
+
+async def upload_voice_sample(filename: str, data: bytes, content_type: str) -> dict:
+    return await system.post_file(f"{BASE}/commentator/sample", filename, data, content_type)

@@ -2,7 +2,7 @@
 /** ClipForge home: paste a long video (YouTube link or a file on this Mac); the list of sources. */
 import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ChevronRight, Film, Link, Plus, Trash2 } from 'lucide-vue-next'
+import { ChevronRight, Film, Link, Mic, Plus, Trash2 } from 'lucide-vue-next'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
@@ -89,6 +89,14 @@ async function add() {
     </BaseCard>
 
     <BaseCard title="Sources">
+      <template #actions>
+        <RouterLink
+          to="/clipforge/voice"
+          class="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted transition hover:bg-raised hover:text-accent"
+        >
+          <Mic class="size-3.5" />Commentator voice
+        </RouterLink>
+      </template>
       <p v-if="error" class="text-sm text-bad">{{ error }}</p>
       <ul class="-my-2 divide-y divide-line">
         <li v-for="s in sources" :key="s.id">

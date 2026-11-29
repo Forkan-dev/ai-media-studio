@@ -25,6 +25,7 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'ClipForge', icon: Scissors, nav: 'top' },
     children: [
       { path: '', component: () => import('../views/ClipForgeView.vue') },
+      { path: 'voice', component: () => import('../views/CommentatorView.vue') },
       { path: ':id', component: () => import('../views/SourceView.vue') },
       { path: 'clips/:id', component: () => import('../views/ClipView.vue') },
     ],

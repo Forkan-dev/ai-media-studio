@@ -16,7 +16,7 @@ from app.modules.clipforge.pipeline.framing import Frame
 from app.modules.clipforge.repositories import ClipRepository, SourceRepository
 from app.modules.clipforge.services.clip_service import ClipService
 
-CONFIG = ClipForgeConfig(commentator=Commentator(persona="test"))
+CONFIG = ClipForgeConfig()
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def source(sessions, tmp_path: Path) -> Source:
 
 @pytest.fixture
 def clips(sessions) -> ClipService:
-    return ClipService(ClipRepository(sessions), SourceRepository(sessions), lambda: CONFIG)
+    return ClipService(ClipRepository(sessions), SourceRepository(sessions), lambda: CONFIG, Commentator)
 
 
 def at(clips: ClipService, clip: Clip, stage: str) -> Clip:
@@ -160,3 +160,19 @@ def test_a_graph_has_fit_only_where_a_fit_frame_is():
     assert "zoompan" in crop and "overlay" not in crop
     mixed = framing.vertical([Frame(at=0), Frame(at=4, mode="fit")], 0, 10, (540, 960), 16 / 9, 30)
     assert "enable='between(t,4.0,9.999)'" in mixed
+
+
+def test_one_commentator_for_all_videos_and_its_checks(sessions, tmp_path):
+    from app.modules.clipforge.repositories import CommentatorRepository
+    from app.modules.clipforge.services.commentator_service import CommentatorService
+    voices = CommentatorService(CommentatorRepository(sessions), tmp_path)
+    assert voices.settings() == Commentator()  # first time: the defaults (hype streamer)
+    voices.update("Calm", Commentator(exaggeration=0.4))
+    assert (voices.current().name, voices.settings().exaggeration) == ("Calm", 0.4)
+    assert len({voices.current().id, voices.current().id}) == 1  # still one row
+    for bad in (Commentator(engine="kokoro", voice="nope"), Commentator(voice_ref=str(tmp_path / "gone.wav"))):
+        with pytest.raises(InvalidInputError):
+            voices.update("x", bad)
+    with pytest.raises(InvalidInputError):
+        voices.save_sample("notes.txt", b"x")
+    assert voices.save_sample("My Voice!.wav", b"x").name == "my_voice.wav"

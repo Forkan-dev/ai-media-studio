@@ -1,12 +1,15 @@
 """ClipForge endpoints shaped for the UI screens. No business logic: it calls the system backend."""
 import asyncio
 
-from fastapi import APIRouter
+from typing import Any
+
+from fastapi import APIRouter, UploadFile
 from pydantic import BaseModel
 
 from app.modules.clipforge import client
 
 router = APIRouter(prefix="/clipforge", tags=["clipforge"])
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # same as the system's voice sample limit
 
 
 class SourceCreate(BaseModel):
@@ -150,3 +153,27 @@ async def redo_clip(clip_id: int, body: Notes | None = None):
 @router.post("/clips/{clip_id}/reopen/{stage}")
 async def reopen_clip(clip_id: int, stage: str):
     return await client.reopen_clip(clip_id, stage)
+
+
+# ---------- commentator (one for all videos) ----------
+
+@router.get("/commentator")
+async def commentator():
+    return await client.commentator()
+
+
+@router.put("/commentator")
+async def update_commentator(body: dict[str, Any]):
+    return await client.update_commentator(body)
+
+
+@router.post("/commentator/preview")
+async def preview_voice(body: dict[str, Any]):
+    return await client.preview_voice(body)
+
+
+@router.post("/commentator/sample")
+async def upload_voice_sample(file: UploadFile):
+    data = await file.read(MAX_UPLOAD_BYTES + 1)  # the system rejects anything over its limit
+    return await client.upload_voice_sample(file.filename or "voice.wav", data,
+                                            file.content_type or "application/octet-stream")

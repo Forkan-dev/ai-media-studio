@@ -8,7 +8,7 @@ from app.core.errors import InvalidInputError, InvalidStateError
 from app.core.media import media_url
 from app.core.pipeline import PipelineService, PipelineStatus, Stage
 from app.core.progress import Report
-from app.modules.clipforge.config import ClipForgeConfig, check_length
+from app.modules.clipforge.config import ClipForgeConfig, Commentator, check_length
 from app.modules.clipforge.models import Clip, ClipFrame, Source, Voices
 from app.modules.clipforge.pipeline import analyze, commentary, rank, separate
 from app.modules.clipforge.pipeline.final import FINAL
@@ -22,11 +22,12 @@ class ClipService(PipelineService[Clip, ClipContext]):
     kind = "clip"
 
     def __init__(self, clips: ClipRepository, sources: SourceRepository, config: Callable[[], ClipForgeConfig],
-                 wake: Callable[[], None] = lambda: None):
+                 commentator: Callable[[], Commentator], wake: Callable[[], None] = lambda: None):
         super().__init__(clips, wake)
         self._clips = clips
         self._sources = sources
         self._config = config
+        self._commentator = commentator
 
     # ---------- the pipeline hooks ----------
 
@@ -34,7 +35,7 @@ class ClipService(PipelineService[Clip, ClipContext]):
         return clip_stages()
 
     def context(self, clip: Clip, report: Report) -> ClipContext:
-        return ClipContext(clip, self._source(clip), Path(clip.folder), self._config(), report)
+        return ClipContext(clip, self._source(clip), Path(clip.folder), self._config(), self._commentator, report)
 
     def after_stage(self, clip: Clip, stage: str) -> None:
         """The AI's cut, title and category go into the clip (the human edits them at the cut gate)."""
