@@ -11,7 +11,8 @@ defineProps<{
   scenes: Scene[]
   styles: string[]
   vertical: boolean
-  pending: number | null // scene being drawn
+  pending: number | null // scene being changed
+  writing: boolean // the change is the AI writing a prompt
   checking: boolean
   busy: boolean
   mode: 'storyboard' | 'images'
@@ -19,6 +20,7 @@ defineProps<{
 const emit = defineEmits<{
   draw: [scene: number, prompt: string, style: string]
   save: [scene: number, prompt: string, style: string]
+  write: [scene: number]
   check: []
 }>()
 </script>
@@ -39,10 +41,12 @@ const emit = defineEmits<{
         :styles="styles"
         :vertical="vertical"
         :pending="pending === i + 1"
+        :writing="writing && pending === i + 1"
         :disabled="busy"
         :label="mode === 'storyboard' ? 'Test' : 'Redraw'"
         @draw="(prompt, style) => emit('draw', i + 1, prompt, style)"
         @save="(prompt, style) => emit('save', i + 1, prompt, style)"
+        @write="emit('write', i + 1)"
       />
     </ol>
   </BaseCard>

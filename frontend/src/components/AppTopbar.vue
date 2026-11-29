@@ -23,7 +23,7 @@ onMounted(async () => {
 <template>
   <header class="flex h-16 shrink-0 items-center justify-between border-b border-line bg-surface px-8">
     <div class="flex items-center gap-3">
-      <span class="grid size-8 place-items-center rounded-lg bg-raised text-muted">
+      <span class="grid size-8 place-items-center rounded-lg bg-accent/10 text-accent ring-1 ring-accent/20">
         <component :is="route.meta.icon" class="size-4" />
       </span>
       <h1 class="text-[15px] font-semibold tracking-tight">{{ route.meta.title }}</h1>

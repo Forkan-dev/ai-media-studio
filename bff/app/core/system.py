@@ -34,6 +34,9 @@ class SystemClient:
     async def post_empty(self, path: str, body: Any = None) -> None:
         self._check(await self.http.post(path, json=body))
 
+    async def delete(self, path: str) -> None:
+        self._check(await self.http.delete(path))
+
     async def close(self) -> None:
         await self.http.aclose()
 

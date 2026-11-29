@@ -3,10 +3,25 @@ import json
 import subprocess
 from pathlib import Path
 
-from app.core.clients.youtube import VideoInfo, download, fetch_info
+from app.core.clients.youtube import Progress, VideoInfo, download, fetch_info
 from app.core.config import settings
+from app.core.progress import Report, noop
 
 AUDIO_RATE = 16000  # Whisper and loudness analysis both work on 16 kHz mono
+VIDEO_SUFFIXES = {".mp4", ".mkv", ".mov", ".webm"}
+
+
+def video_file(folder: Path) -> Path:
+    """The source video in a prepared folder (video.mp4, or video.mkv/.mov for a local file)."""
+    for f in folder.glob("video.*"):
+        if f.suffix in VIDEO_SUFFIXES:
+            return f
+    raise FileNotFoundError(f"No video in {folder}")
+
+
+def is_prepared(folder: Path) -> bool:
+    """Prepared before (e.g. the worker stopped later): the hours-long download is not repeated."""
+    return (folder / "info.json").exists() and (folder / "audio.wav").exists()
 
 
 def probe_duration(video: Path) -> float:
@@ -22,10 +37,18 @@ def extract_audio(video: Path, out: Path) -> Path:
     return out
 
 
-def prepare_url(url: str, folder: Path) -> VideoInfo:
+def prepare_url(url: str, folder: Path, report: Report = noop) -> VideoInfo:
     """Download (720p) + chat replay for past streams + audio. Saves info.json (with the heatmap)."""
+    report("Reading the video info")
     info = fetch_info(url)
-    video = download(url, folder, live_chat=info.was_live)
+    report("Downloading the video")
+
+    def show(p: Progress) -> None:  # one line, updated in place
+        size = f" · {p.done_mb:.0f} of {p.total_mb:.0f} MB" if p.part != "chat" else ""
+        report(f"Downloading the {p.part} · {p.percent}%{size}", replace=True)
+
+    video = download(url, folder, live_chat=info.was_live, progress=show)
+    report("Extracting the audio")
     extract_audio(video, folder / "audio.wav")
     (folder / "info.json").write_text(json.dumps(info.__dict__, indent=1))
     return info

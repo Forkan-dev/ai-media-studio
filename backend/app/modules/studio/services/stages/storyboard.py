@@ -27,4 +27,6 @@ class StoryboardStage(Stage):
     def run_action(self, ctx: StageContext, action: dict) -> None:
         if action["type"] == "redraw":
             return scenes.redraw(ctx, action)
+        if action["type"] == "write_prompt":
+            return scenes.write_prompt(ctx, action)
         return super().run_action(ctx, action)

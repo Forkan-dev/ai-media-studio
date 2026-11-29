@@ -6,8 +6,8 @@ from pathlib import Path
 import soundfile as sf
 from typing import Any
 
-from app.core.config import settings
 from app.core.errors import InvalidInputError, InvalidStateError
+from app.core.media import media_url
 from app.modules.studio.models import Job, JobStatus
 from app.modules.studio.pipeline.research import ResearchResult
 from app.modules.studio.pipeline.storyboard import Scene, Storyboard
@@ -16,13 +16,7 @@ from app.modules.studio.services.job_service import JobService
 
 
 MAX_RESEARCH_CHARS = 60_000  # an edited research.json; the writer prompt must stay small
-
-
-def media_url(path: Path) -> str | None:
-    """URL of a generated file (served under /media); the version changes when the file is rewritten."""
-    if not path.exists():
-        return None
-    return f"/media/{path.relative_to(settings.storage_dir)}?v={int(path.stat().st_mtime)}"
+PUBLISH_DELETES = ("scene_*.png", "scene_*.wav", "thumbnail_raw.png")  # working files, not needed once done
 
 
 def _json(path: Path) -> Any:
@@ -96,6 +90,13 @@ class JobArtifactService:
         sb.edit_scene(scene - 1, prompt, style)
         path.write_text(sb.model_dump_json(indent=1))
 
+    def write_prompt(self, job_id: int, scene: int, notes: str = "") -> Job:
+        """Queue: the AI writes a new prompt for one scene from its line (no drawing)."""
+        job = self._jobs.get(job_id)
+        stage = job.stage if job.stage in ("storyboard", "images") else "storyboard"
+        self._check_scene(self._at_gate(job_id, stage), scene)
+        return self._jobs.queue_action(job_id, stage, {"type": "write_prompt", "scene": scene, "notes": notes})
+
     def check_images(self, job_id: int) -> Job:
         """Queue the vision check of every image (on request; results show on the image cards)."""
         self._at_gate(job_id, "images")
@@ -121,6 +122,17 @@ class JobArtifactService:
         plan["text"] = text.strip().upper()
         (folder / "thumbnail.json").write_text(json.dumps(plan, indent=1))
         render_text(folder, plan["text"], FINAL_SIZE[self._jobs.brand_of(job).format])
+
+    def publish(self, job_id: int) -> None:
+        """Finished video: delete the working files (scene images, voice clips, raw thumbnail) to free space.
+        The video, thumbnail and text files stay; reopening a step remakes what it needs."""
+        job = self._jobs.get(job_id)
+        if job.status != JobStatus.DONE:
+            raise InvalidStateError("Only a finished video can be published")
+        folder = Path(job.folder)
+        for pattern in PUBLISH_DELETES:
+            for f in folder.glob(pattern):
+                f.unlink()
 
     def _at_gate(self, job_id: int, stage: str) -> Job:
         job = self._jobs.get(job_id)

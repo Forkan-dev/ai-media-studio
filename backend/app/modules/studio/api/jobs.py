@@ -75,6 +75,13 @@ def save_scene(job_id: int, scene: int, body: ImageRedo, artifacts: JobArtifactS
     artifacts.save_scene(job_id, scene, body.prompt, body.style)
 
 
+@router.post("/{job_id}/scenes/{scene}/prompt", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
+def write_prompt(job_id: int, scene: int, body: RedoRequest | None = None,
+                 artifacts: JobArtifactService = Depends(artifact_service)):
+    """Queue: the AI writes a new image prompt for this scene from its line (optional notes)."""
+    return artifacts.write_prompt(job_id, scene, body.notes if body else "")
+
+
 @router.post("/{job_id}/images/check", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
 def check_images(job_id: int, artifacts: JobArtifactService = Depends(artifact_service)):
     """Queue the vision check of every image; results appear on the image cards."""
@@ -85,6 +92,12 @@ def check_images(job_id: int, artifacts: JobArtifactService = Depends(artifact_s
 def rerecord_voice(job_id: int, scene: int, body: VoiceRedo, artifacts: JobArtifactService = Depends(artifact_service)):
     """Queue one scene's narration again (optionally with edited words)."""
     return artifacts.rerecord_voice(job_id, scene, body.text)
+
+
+@router.post("/{job_id}/publish", status_code=status.HTTP_204_NO_CONTENT)
+def publish_job(job_id: int, artifacts: JobArtifactService = Depends(artifact_service)):
+    """Finished video: delete the working files; the video and thumbnail stay."""
+    artifacts.publish(job_id)
 
 
 @router.put("/{job_id}/thumbnail", status_code=status.HTTP_204_NO_CONTENT)

@@ -160,6 +160,16 @@ async def reopen_job(job_id: int, stage: str):
     return await client.reopen_job(job_id, stage)
 
 
+@router.post("/jobs/{job_id}/publish", status_code=204)
+async def publish_job(job_id: int):
+    await client.publish_job(job_id)
+
+
 @router.put("/jobs/{job_id}/scenes/{scene}", status_code=204)
 async def save_scene(job_id: int, scene: int, body: ImageRedo):
     await client.save_scene(job_id, scene, body.prompt, body.style)
+
+
+@router.post("/jobs/{job_id}/scenes/{scene}/prompt", status_code=202)
+async def write_prompt(job_id: int, scene: int, body: RedoRequest | None = None):
+    return await client.write_prompt(job_id, scene, body.notes if body else "")

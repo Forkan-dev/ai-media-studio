@@ -27,6 +27,19 @@ def _ts(seconds: float) -> str:
     return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
 
+def merge_punctuation(words: list[Word]) -> list[Word]:
+    """Whisper sometimes returns punctuation as its own word ("!"): attach it to the word before,
+    so a caption never shows punctuation alone."""
+    merged: list[Word] = []
+    for w in words:
+        if merged and not any(ch.isalnum() for ch in w.text):
+            prev = merged[-1]
+            merged[-1] = Word(prev.text + w.text, prev.start, max(prev.end, w.end))
+        elif any(ch.isalnum() for ch in w.text):
+            merged.append(w)
+    return merged
+
+
 def _chunks(words: list[Word], max_words: int) -> list[list[Word]]:
     """Group words into short phrases; a sentence end always closes a phrase."""
     chunks, current = [], []

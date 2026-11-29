@@ -80,18 +80,102 @@ export interface Topic {
 
 export type JobStatus = 'queued' | 'running' | 'waiting' | 'failed' | 'done'
 
-export interface Job {
+/** What every step-by-step item has (a video job, a ClipForge source). */
+export interface PipelineItem {
   id: number
-  brand: string
-  topic: string
-  style: string
   stage: string
   status: JobStatus
   flags: Record<string, string[]>
   progress: string[] // live lines of the running stage
-  action: { type: string; scene?: number } | null // a queued change at the gate (one image / voice line)
   error: string
   created_at: string
+}
+
+export interface StageInfo {
+  name: string
+  gate: boolean
+}
+
+export interface Job extends PipelineItem {
+  brand: string
+  topic: string
+  style: string
+  action: { type: string; scene?: number } | null // a queued change at the gate (one image / voice line)
+}
+
+/** ClipForge: a long video that clips are cut from. */
+export interface Source extends PipelineItem {
+  url: string
+  file: string
+  title: string
+  channel: string
+  duration: number // seconds
+}
+
+export interface Moment {
+  id: number
+  start: number // seconds in the source video
+  end: number
+  title: string
+  reason: string
+  scores: Record<string, number> // 1-10: hook, payoff, standalone
+  signal: number // 0-1, how unusual loudness / action / replays / chat were
+  score: number // final, 0-1
+  text: string
+  picked: boolean
+}
+
+export interface SourcePage {
+  source: Source
+  stages: StageInfo[]
+  video: string | null
+  moments: Moment[] // best first
+  clips: Clip[] // made from the picked moments once the source is approved
+}
+
+export type Voices = 'remove' | 'quiet' | 'keep'
+
+/** How a clip turns the wide video vertical, from `at` until the next frame. */
+export interface Frame {
+  at: number // seconds in the source video
+  mode: 'crop' | 'fit' // a 9:16 part, or the whole picture on a blurred copy
+  x: number // 0 = left edge, 1 = right edge
+  y: number // 0 = top, 1 = bottom (moves only when zoomed in)
+  zoom: number // 1 to 3
+  glide: boolean // pan smoothly from the frame before
+}
+
+/** ClipForge: one Short cut from a source's moment. */
+export interface Clip extends PipelineItem {
+  source_id: number
+  moment_id: number
+  title: string
+  category: string // funny / interesting / horrible / weird
+  start: number // seconds in the source video
+  end: number
+  voices: Voices
+  game_volume: number
+  frames: Frame[] // in time order; none = centre crop
+  action: { type: string; line?: number } | null // a queued change at the gate
+}
+
+export interface CommentaryLine {
+  at: number // seconds from the clip's start
+  text: string
+  seconds: number
+  audio: string | null
+}
+
+export interface ClipPage {
+  clip: Clip
+  stages: StageInfo[]
+  source: { id: number; title: string; duration: number }
+  what_happens: string
+  preview: string | null // the cut, vertical, original sound
+  wide: string | null // the cut as it is (wide, silent): the frame editor draws on it
+  audio: string | null // the mix the commentary goes on
+  lines: CommentaryLine[]
+  video: string | null // the final Short
 }
 
 export interface Finding {
@@ -135,7 +219,7 @@ export interface JobPage {
   job: Job
   format: 'short' | 'long'
   styles: string[] // the brand's image styles
-  stages: { name: string; gate: boolean }[]
+  stages: StageInfo[]
   research: ResearchResult | null
   script: { text: string; review: ScriptReview | null } | null
   scenes: Scene[]
@@ -180,7 +264,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = await res.json().catch(() => ({}))
     throw new Error(errorMessage(body.detail, `${res.status} ${res.statusText}`))
   }
-  return res.json()
+  // 204 No Content (saves) has an empty body: nothing to parse
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 const send = (method: string, body?: unknown) => ({
@@ -198,4 +284,5 @@ export const api = {
   },
   post: <T>(path: string, body?: unknown) => request<T>(path, send('POST', body)),
   put: <T>(path: string, body: unknown) => request<T>(path, send('PUT', body)),
+  delete: (path: string) => request<void>(path, send('DELETE')),
 }

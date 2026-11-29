@@ -18,6 +18,8 @@ class ImagesStage(Stage):
     def run_action(self, ctx: StageContext, action: dict) -> None:
         if action["type"] == "redraw":
             return scenes.redraw(ctx, action)
+        if action["type"] == "write_prompt":
+            return scenes.write_prompt(ctx, action)
         if action["type"] == "check":
             return scenes.check(ctx)
         return super().run_action(ctx, action)

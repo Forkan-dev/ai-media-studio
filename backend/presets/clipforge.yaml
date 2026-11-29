@@ -1,0 +1,21 @@
+# ClipForge: how clips are made (one config for now; per-channel settings later)
+
+commentator:
+  # who talks over the clip
+  persona: >-
+    A hyped but sharp gaming narrator. Short punchy lines, real reactions, dry humour.
+    Never reads what is on screen, never explains controls, never says "subscribe".
+  engine: chatterbox # kokoro | chatterbox
+  voice: am_puck # kokoro voice (when engine is kokoro)
+  voice_ref: null # chatterbox: a voice sample to clone (null = its default voice)
+  speed: 1.0
+  exaggeration: 0.7 # chatterbox: emotion (0.25-1)
+  cfg_weight: 0.3 # chatterbox: pace (lower = faster, more dramatic)
+
+look:
+  width: 1080
+  height: 1920
+  caption_font_size: 90
+  caption_max_words: 3
+  duck_volume: 0.3 # game sound under the commentary
+  voice_volume: 1.6

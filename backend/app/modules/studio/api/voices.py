@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.studio.brand import Voice
 from app.modules.studio.dependencies import brand, voice_service
-from app.modules.studio.services.artifact_service import media_url
+from app.core.media import media_url
 from app.modules.studio.services.voice_service import MAX_SAMPLE_BYTES, VoiceService
 
 router = APIRouter(tags=["voices"])

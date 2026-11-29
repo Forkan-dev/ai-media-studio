@@ -6,18 +6,22 @@ import { Check, FastForward, RotateCcw } from 'lucide-vue-next'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 
-const props = defineProps<{
-  busy?: boolean
-  redoLabel?: string
-  notes?: string | null // null = this step takes no instructions; a string = suggested instructions
-}>()
+const props = withDefaults(
+  defineProps<{
+    busy?: boolean
+    redoLabel?: string
+    notes?: string | null // null = this step takes no instructions; a string = suggested instructions
+    runToEnd?: boolean // offer "Run to end" (not for the last step)
+  }>(),
+  { runToEnd: true, notes: null, redoLabel: 'Redo' },
+)
 const emit = defineEmits<{ redo: [notes: string]; approve: [auto: boolean] }>()
 
 const dialog = ref(false)
 const draft = ref('')
 
 function redo() {
-  if (props.notes === null || props.notes === undefined) return emit('redo', '')
+  if (props.notes === null) return emit('redo', '')
   draft.value = props.notes
   dialog.value = true
 }
@@ -30,10 +34,11 @@ function send() {
 <template>
   <div class="mt-5 flex items-center justify-between border-t border-line pt-4">
     <BaseButton variant="ghost" :disabled="busy" @click="redo">
-      <RotateCcw class="size-4" />{{ redoLabel ?? 'Redo' }}
+      <RotateCcw class="size-4" />{{ redoLabel }}
     </BaseButton>
     <div class="flex gap-2">
       <BaseButton
+        v-if="runToEnd"
         variant="ghost"
         :disabled="busy"
         title="Approve and finish without stopping"

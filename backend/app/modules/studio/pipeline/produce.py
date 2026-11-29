@@ -12,15 +12,16 @@ from app.core.config import settings
 from app.modules.studio.pipeline.image_check import check_image
 from app.modules.studio.pipeline.storyboard import Scene, Storyboard
 from app.core.clients import render
-from app.core.clients.captions import write_ass
+from app.core.clients.captions import merge_punctuation, write_ass
 from app.core.clients.comfy import ImageSpec, free_memory, generate_image
 from app.core.clients.llm import unload
 from app.core.clients.tts import synthesize
-from app.core.clients.whisper import transcribe_words
+from app.core.clients.whisper import Word, transcribe_words
 from app.core.progress import Report, noop
 
 SCENE_GAP = 0.15  # seconds of silence after each scene's narration
-TEMP_PATTERNS = ("scene_*.png", "scene_*.wav", "narration.wav", "captions.ass")  # thumbnail files are kept
+# scene images and voice clips are KEPT, so a finished video can be reopened and changed
+TEMP_PATTERNS = ("narration.wav", "captions.ass")
 MAX_IMAGE_RETRIES = 2  # thumbnail: rounds of regenerating an image that fails the vision check
 
 
@@ -124,16 +125,26 @@ def _voice(brand: Brand, sb: Storyboard, out: Path, report: Report = noop) -> tu
 
 
 
+def caption_words(brand: Brand, sb: Storyboard, out: Path, durations: list[float],
+                  report: Report = noop) -> list[Word]:
+    """Word timings per scene (each scene's own audio + its known text), shifted to where the scene starts.
+    Exact for every scene and no drift; re-recorded lines with new words always match."""
+    words: list[Word] = []
+    start = 0.0
+    for i, (scene, duration) in enumerate(zip(sb.scenes, durations), 1):
+        report(f"Timing captions {i} of {len(sb.scenes)}")
+        for w in transcribe_words(out / f"scene_{i:02d}.wav", language=brand.language, script=scene.narration):
+            words.append(Word(w.text, round(start + w.start, 2), round(start + w.end, 2)))
+        start += duration
+    return merge_punctuation(words)
+
+
 def render_final(brand: Brand, sb: Storyboard, out: Path, report: Report = noop) -> Path:
     """Scene images (already made) + voice + captions -> final.mp4."""
     images = [out / f"scene_{i:02d}.png" for i in range(1, len(sb.scenes) + 1)]
     audio, durations = _voice(brand, sb, out, report)
-    report("Timing the captions")
-    captions = write_ass(
-        transcribe_words(audio, language=brand.language, script=" ".join(s.narration for s in sb.scenes)),
-        out / "captions.ass", size=brand.size,
-        font_size=brand.look.caption_font_size, max_words=brand.look.caption_max_words,
-    )
+    captions = write_ass(caption_words(brand, sb, out, durations, report), out / "captions.ass", size=brand.size,
+                         font_size=brand.look.caption_font_size, max_words=brand.look.caption_max_words)
     scenes = [render.Scene(img, dur, s.motion, s.transition)
               for img, dur, s in zip(images, durations, sb.scenes)]
     report("Rendering the video")

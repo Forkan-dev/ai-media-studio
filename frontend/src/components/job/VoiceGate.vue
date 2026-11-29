@@ -6,6 +6,7 @@ import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import type { Scene } from '@/api'
+import { clock } from '@/format'
 
 const props = defineProps<{ scenes: Scene[]; pending: number | null }>()
 const emit = defineEmits<{ rerecord: [scene: number, text?: string] }>()
@@ -45,7 +46,6 @@ function rerecordEdited() {
   if (editing.value !== null) emit('rerecord', editing.value, text.value)
   dialog.value = false
 }
-const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 </script>
 
 <template>
@@ -53,7 +53,7 @@ const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
     <template #actions>
       <BaseButton variant="ghost" @click="playAll ? stop() : play(1, true)">
         <component :is="playAll ? Pause : Play" class="size-4" />
-        {{ playAll ? 'Stop' : 'Play all' }} · {{ time(total) }}
+        {{ playAll ? 'Stop' : 'Play all' }} · {{ clock(total) }}
       </BaseButton>
     </template>
 
@@ -72,8 +72,8 @@ const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
           <component :is="playing === i + 1 ? Pause : Play" v-else class="size-4" />
         </button>
         <p class="flex-1 text-sm" :class="playing === i + 1 ? 'text-fg' : 'text-muted'">{{ s.narration }}</p>
-        <span class="w-10 text-right text-xs tabular-nums text-muted">{{ s.seconds ? time(s.seconds) : '' }}</span>
-        <div class="flex opacity-0 transition group-hover:opacity-100">
+        <span class="w-10 text-right text-xs tabular-nums text-muted">{{ s.seconds ? clock(s.seconds) : '' }}</span>
+        <div class="flex">
           <button
             class="grid size-8 place-items-center rounded-lg text-muted hover:bg-raised hover:text-fg"
             title="Record again"

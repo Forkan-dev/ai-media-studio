@@ -22,8 +22,12 @@ export const routes: RouteRecordRaw[] = [
   },
   {
     path: '/clipforge',
-    component: () => import('../views/ClipForgeView.vue'),
     meta: { title: 'ClipForge', icon: Scissors, nav: 'top' },
+    children: [
+      { path: '', component: () => import('../views/ClipForgeView.vue') },
+      { path: ':id', component: () => import('../views/SourceView.vue') },
+      { path: 'clips/:id', component: () => import('../views/ClipView.vue') },
+    ],
   },
   {
     path: '/jobs',

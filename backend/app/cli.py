@@ -8,10 +8,10 @@ uv run python -m app.cli make --brand mind_facts --gates      # pause after each
 uv run python -m app.cli approve --job 3                      # accept the result, run the next step
 uv run python -m app.cli redo --job 3                         # run the current step again
 uv run python -m app.cli jobs                                 # list jobs
-uv run python -m app.cli source --url "https://youtube.com/watch?v=..."   # ClipForge: add + prepare a long video
+uv run python -m app.cli source --url "https://youtube.com/watch?v=..."   # ClipForge: queue a long video
 uv run python -m app.cli source --file ~/Movies/stream.mp4
 uv run python -m app.cli sources                              # list ClipForge sources
-uv run python -m app.cli detect --source 1                    # ClipForge: find hot moments
+uv run python -m app.cli moments --source 1                   # ClipForge: the ranked moments
 uv run python -m app.cli brands --import                      # copy brands/*.yaml into the DB (once)
 """
 import argparse
@@ -58,16 +58,14 @@ def list_jobs() -> None:
 
 
 def add_source(url: str | None, file: str | None) -> None:
-    service = source_service()
-    s = service.add(url=url, file=file)
-    print(f"[source {s.id}] preparing -> {s.folder}")
-    s = service.prepare(s.id)
-    print(f"[source {s.id}] {s.status}: {s.title} ({s.duration / 3600:.1f} h) {s.error}")
+    s = source_service().add(url=url, file=file)
+    print(f"[source {s.id}] queued -> {s.folder} (the worker downloads, detects and ranks it)")
 
 
-def detect_moments(source_id: int) -> None:
-    for c in source_service().detect(source_id):
-        print(f"{c.peak / 60:6.1f} min  score {c.score:.2f}  {c.signals}  {c.text[:90]}")
+def list_moments(source_id: int) -> None:
+    for m in source_service().view(source_id)["moments"]:
+        mark = "*" if m["picked"] else " "
+        print(f"{mark} {m['start'] / 60:6.1f} min  {m['end'] - m['start']:3.0f}s  {m['score']:.2f}  {m['title']}")
 
 
 def brands(import_yaml: bool) -> None:
@@ -80,7 +78,7 @@ def brands(import_yaml: bool) -> None:
 
 def list_sources() -> None:
     for s in source_service().list_sources():
-        print(f"{s.id:4}  [{s.status}]  {s.duration / 3600:4.1f} h  {s.title}  {s.error[:80]}")
+        print(f"{s.id:4}  [{s.stage}: {s.status}]  {s.duration / 3600:4.1f} h  {s.title}  {s.error[:80]}")
 
 
 def main() -> None:
@@ -106,7 +104,7 @@ def main() -> None:
     src.add_argument("--url")
     src.add_argument("--file")
     sub.add_parser("sources", help="list ClipForge sources")
-    d = sub.add_parser("detect", help="ClipForge: find hot moments in a source")
+    d = sub.add_parser("moments", help="ClipForge: a source's ranked moments (* = picked)")
     d.add_argument("--source", type=int, required=True)
     b = sub.add_parser("brands", help="list brands; --import adds brands/*.yaml not in the DB yet")
     b.add_argument("--import", dest="import_yaml", action="store_true")
@@ -128,8 +126,8 @@ def main() -> None:
         add_source(args.url, args.file)
     elif args.command == "sources":
         list_sources()
-    elif args.command == "detect":
-        detect_moments(args.source)
+    elif args.command == "moments":
+        list_moments(args.source)
     elif args.command == "brands":
         brands(args.import_yaml)
     else:

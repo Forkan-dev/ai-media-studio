@@ -98,9 +98,17 @@ async def set_thumbnail_text(job_id: int, text: str) -> None:
     await system.put_empty(f"{BASE}/jobs/{job_id}/thumbnail", {"text": text})
 
 
+async def publish_job(job_id: int) -> None:
+    await system.post_empty(f"{BASE}/jobs/{job_id}/publish")
+
+
 async def reopen_job(job_id: int, stage: str) -> dict:
     return await system.post(f"{BASE}/jobs/{job_id}/reopen/{stage}")
 
 
 async def save_scene(job_id: int, scene: int, prompt: str | None, style: str | None) -> None:
     await system.put_empty(f"{BASE}/jobs/{job_id}/scenes/{scene}", {"prompt": prompt, "style": style})
+
+
+async def write_prompt(job_id: int, scene: int, notes: str) -> dict:
+    return await system.post(f"{BASE}/jobs/{job_id}/scenes/{scene}/prompt", {"notes": notes})

@@ -10,7 +10,7 @@ withDefaults(defineProps<{ variant?: 'primary' | 'ghost'; loading?: boolean }>()
     class="inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
     :class="
       variant === 'primary'
-        ? 'bg-accent text-bg hover:brightness-110'
+        ? 'bg-accent text-bg shadow-md shadow-accent/20 hover:shadow-accent/35 hover:brightness-110'
         : 'text-muted hover:bg-raised hover:text-fg'
     "
     :disabled="loading"

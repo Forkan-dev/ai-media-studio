@@ -1,17 +1,27 @@
 <script setup lang="ts">
-/** Finished video: player, thumbnail and the publishing text with copy buttons. */
-import { ref } from 'vue'
-import { Check, Copy, Download } from 'lucide-vue-next'
+/** Finished video: player, thumbnail, the publishing text with copy buttons, and Publish (frees the working files). */
+import { computed, ref } from 'vue'
+import { Check, Copy, Download, Send } from 'lucide-vue-next'
+import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
+import BaseDialog from '@/components/BaseDialog.vue'
 import type { JobPage } from '@/api'
 
-defineProps<{ page: JobPage; vertical: boolean }>()
+const props = defineProps<{ page: JobPage; vertical: boolean; publishing: boolean }>()
+const emit = defineEmits<{ publish: [] }>()
 const copied = ref('')
+const confirm = ref(false)
+/** Scene images / voice clips still on disk (gone after Publish). */
+const hasWorkFiles = computed(() => props.page.scenes.some((s) => s.image || s.audio))
 
 async function copy(label: string, text: string) {
   await navigator.clipboard.writeText(text)
   copied.value = label
   setTimeout(() => (copied.value = ''), 1500)
+}
+function publish() {
+  confirm.value = false
+  emit('publish')
 }
 </script>
 
@@ -37,6 +47,12 @@ async function copy(label: string, text: string) {
 
     <div class="space-y-5">
       <BaseCard v-if="page.metadata" title="Publishing">
+        <template #actions>
+          <BaseButton v-if="hasWorkFiles" :loading="publishing" @click="confirm = true">
+            <Send class="size-4" />Publish
+          </BaseButton>
+          <span v-else class="flex items-center gap-1.5 text-xs text-good"><Check class="size-3.5" />Published</span>
+        </template>
         <div class="space-y-4 text-sm">
           <div v-for="[label, text] in [
             ['Title', page.metadata.youtube_title],
@@ -60,4 +76,14 @@ async function copy(label: string, text: string) {
       </BaseCard>
     </div>
   </div>
+
+  <BaseDialog v-model="confirm" title="Publish">
+    <p class="text-sm text-muted">
+      Deletes the scene images and voice clips to free space. The video, thumbnail and texts stay.
+    </p>
+    <div class="mt-4 flex justify-end gap-2">
+      <BaseButton variant="ghost" @click="confirm = false">Cancel</BaseButton>
+      <BaseButton @click="publish"><Send class="size-4" />Publish</BaseButton>
+    </div>
+  </BaseDialog>
 </template>

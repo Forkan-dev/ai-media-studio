@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** The job's steps. Reached steps can be clicked to view their result. */
+/** The steps of a pipeline item (a video job, a ClipForge source). Reached steps can be clicked to view. */
 import { computed } from 'vue'
 import { Check } from 'lucide-vue-next'
-import type { Job } from '@/api'
+import type { PipelineItem, StageInfo } from '@/api'
 
-const props = defineProps<{ stages: { name: string; gate: boolean }[]; job: Job; shown: string }>()
+const props = defineProps<{ stages: StageInfo[]; job: PipelineItem; shown: string }>()
 const emit = defineEmits<{ select: [stage: string] }>()
 
 const current = computed(() =>
@@ -26,7 +26,7 @@ const current = computed(() =>
             : i === current
               ? job.status === 'failed'
                 ? 'bg-bad/15 text-bad'
-                : 'bg-accent/15 text-accent'
+                : 'bg-accent/15 text-accent ring-1 ring-accent/25'
               : 'text-muted/50',
           s.name === shown && i < current && 'bg-surface text-fg ring-1 ring-line',
         ]"
@@ -35,7 +35,7 @@ const current = computed(() =>
         <Check v-if="i < current" class="size-3.5 text-good" />
         {{ s.name }}
       </button>
-      <span v-if="i < stages.length - 1" class="h-px w-4 bg-line" />
+      <span v-if="i < stages.length - 1" class="h-px w-4" :class="i < current ? 'bg-accent/40' : 'bg-line'" />
     </li>
   </ol>
 </template>

@@ -36,7 +36,14 @@ const bottom = routes.filter((r) => r.meta?.nav === 'bottom')
 .nav-item {
   @apply flex h-9 items-center gap-3 rounded-lg px-3 text-sm text-muted transition hover:bg-raised hover:text-fg;
 }
+/* the current page: a soft orange tint, an accent icon and a small bar on the left */
 .nav-item.router-link-active {
-  @apply bg-raised text-fg;
+  @apply relative bg-accent/10 text-fg;
+}
+.nav-item.router-link-active :deep(svg) {
+  @apply text-accent;
+}
+.nav-item.router-link-active::before {
+  @apply absolute top-2 bottom-2 -left-3 w-0.5 rounded-full bg-accent content-[''];
 }
 </style>

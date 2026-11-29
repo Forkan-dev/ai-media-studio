@@ -116,13 +116,34 @@ def _pick_no_repeat(options: list[str], count: int) -> list[str]:
     return picks
 
 
+class _Prompt(BaseModel):
+    image_prompt: str
+
+
+def write_scene_prompt(brand: Brand, topic: str, sb: Storyboard, i: int, notes: str = "") -> str:
+    """A new image prompt for scene i from its line and the scenes around it (same rules as the storyboard).
+    `notes`: optional wishes from the human ("show it from above")."""
+    def describe(j: int) -> str:
+        if not 0 <= j < len(sb.scenes):
+            return "(none)"
+        return f'Line: "{sb.scenes[j].narration}"\nImage: {sb.scenes[j].image_prompt}'
+    st = brand.images.style(sb.style_of(sb.scenes[i]))
+    system = render(brand.prompt_folders, "scene_prompt", brand_name=brand.name, niche=brand.niche, topic=topic,
+                    style=st.style, rules=render(brand.prompt_folders, "image_prompt_rules"),
+                    before=describe(i - 1), line=sb.scenes[i].narration, after=describe(i + 1),
+                    notes=f"Wishes from the creator: {notes}" if notes.strip() else "")
+    prompt = chat_json(system, "Write the image prompt now.", _Prompt, temperature=0.7).image_prompt
+    return insert_character(no_text(prompt), st.character)
+
+
 def make_storyboard(brand: Brand, topic: str, narration: str, style: str | None = None) -> Storyboard:
     style = style or brand.images.default_style
     lines = split_scenes(narration)
     numbered = "\n".join(f"{i}. {line}" for i, line in enumerate(lines, 1))
     st = brand.images.style(style)
     system = render(brand.prompt_folders, "storyboard", brand_name=brand.name, niche=brand.niche,
-                    topic=topic, scenes=numbered, others=st.others)
+                    topic=topic, scenes=numbered, others=st.others, style=st.style,
+                    rules=render(brand.prompt_folders, "image_prompt_rules"))
     schema = _shots_schema(len(lines))
     for attempt in range(1, MAX_TRIES + 1):
         try:

@@ -112,3 +112,18 @@ def test_recover_marks_cut_off_jobs_failed(jobs, brand):
     assert jobs.recover_interrupted() == [job.id]
     job = jobs.get(job.id)
     assert job.status == JobStatus.FAILED and "Interrupted" in job.error
+
+
+def test_reopen_a_finished_video_and_go_back_to_a_missing_earlier_result(jobs, brand):
+    job = started(jobs, brand)
+    jobs.advance(job.id, auto=True)
+    job = jobs.run(jobs.next_job().id)
+    assert job.status == JobStatus.DONE
+    folder = Path(job.folder)
+
+    job = jobs.reopen(job.id, "d")  # finished videos can be reopened
+    assert (job.stage, job.status) == ("d", JobStatus.WAITING)
+
+    (folder / "b.out").unlink()  # an earlier result is gone
+    job = jobs.reopen(job.id, "d")
+    assert job.stage == "b"  # starts again where the result is missing

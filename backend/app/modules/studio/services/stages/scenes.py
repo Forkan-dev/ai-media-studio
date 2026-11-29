@@ -1,7 +1,9 @@
 """Scene image actions shared by the storyboard gate (test one image) and the images gate (redraw)."""
 import json
 
+from app.core.clients.llm import unload
 from app.modules.studio.pipeline.produce import check_images, draw_scene
+from app.modules.studio.pipeline.storyboard import write_scene_prompt
 from app.modules.studio.services.stages.base import StageContext
 
 CHECKS_FILE = "checks.json"
@@ -17,6 +19,16 @@ def redraw(ctx: StageContext, action: dict) -> None:
     draw_scene(ctx.brand, sb, i, ctx.folder)
     (ctx.folder / "storyboard.json").write_text(sb.model_dump_json(indent=1))
     _forget_check(ctx, i + 1)
+
+
+def write_prompt(ctx: StageContext, action: dict) -> None:
+    """{"type": "write_prompt", "scene": n, "notes": optional} - the AI writes a new prompt from the scene's
+    line (saved, not drawn: the card then shows that its image is out of date)."""
+    sb, i = ctx.storyboard(), action["scene"] - 1
+    ctx.report(f"Writing a prompt for scene {i + 1}")
+    sb.edit_scene(i, prompt=write_scene_prompt(ctx.brand, ctx.topic, sb, i, action.get("notes", "")))
+    (ctx.folder / "storyboard.json").write_text(sb.model_dump_json(indent=1))
+    unload()  # LLM out, so the next drawing has the memory
 
 
 def check(ctx: StageContext) -> None:

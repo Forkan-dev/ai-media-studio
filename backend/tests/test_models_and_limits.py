@@ -42,3 +42,10 @@ def test_edit_scene_stores_the_default_style_as_none():
 def test_api_inputs_are_limited(make):
     with pytest.raises(ValidationError):
         make()
+
+
+def test_caption_punctuation_never_stands_alone():
+    from app.core.clients.captions import merge_punctuation
+    from app.core.clients.whisper import Word
+    words = [Word("!", 0, 0.1), Word("it", 0, 1), Word("!", 1, 1.1), Word("works", 1.2, 2), Word(".", 2, 2.1)]
+    assert [w.text for w in merge_punctuation(words)] == ["it!", "works."]

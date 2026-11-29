@@ -1,14 +1,11 @@
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.core.pipeline import NOTES_FILE, Stage as CoreStage
 from app.core.progress import Report, noop
 from app.modules.studio.brand import Brand
 from app.modules.studio.pipeline.research import ResearchResult
 from app.modules.studio.pipeline.storyboard import Storyboard
-
-
-NOTES_FILE = "notes.txt"
 
 
 @dataclass(frozen=True)
@@ -45,21 +42,4 @@ class StageContext:
         return Storyboard.model_validate_json((self.folder / "storyboard.json").read_text())
 
 
-class Stage(ABC):
-    """One step of making a video. Add a step = add a Stage class; the job service does not change."""
-    name: str
-    gate: bool = False  # pause for human approval after this stage
-    redo_clean: tuple[str, ...] = ()  # file patterns deleted before a redo, so they are made again
-    outputs: tuple[str, ...] = ()  # files this stage makes; deleted when an earlier step is reopened
-
-    @abstractmethod
-    def run(self, ctx: StageContext) -> list[str]:
-        """Do the work, write the output files. Returns flags for the human (never stops the job)."""
-
-    def has_result(self, folder: Path) -> bool:
-        """True if the stage's main output (its first output pattern) exists."""
-        return bool(self.outputs) and any(folder.glob(self.outputs[0]))
-
-    def run_action(self, ctx: StageContext, action: dict) -> None:
-        """A small change requested at the gate (e.g. redraw one image). Stages that offer one override this."""
-        raise ValueError(f"The {self.name} step has no action {action.get('type')}")
+Stage = CoreStage[StageContext]  # a video step (see app.core.pipeline.Stage)

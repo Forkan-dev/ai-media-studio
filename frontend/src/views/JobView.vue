@@ -5,11 +5,14 @@ import { AlertTriangle, ArrowLeft, RotateCcw } from 'lucide-vue-next'
 import BaseButton from '@/components/BaseButton.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FinalPanel from '@/components/job/FinalPanel.vue'
-import GateActions from '@/components/job/GateActions.vue'
+import FailedPanel from '@/components/pipeline/FailedPanel.vue'
+import GateActions from '@/components/pipeline/GateActions.vue'
+import ProgressLog from '@/components/pipeline/ProgressLog.vue'
 import ImagesGate from '@/components/job/ImagesGate.vue'
 import ResearchGate from '@/components/job/ResearchGate.vue'
 import ScriptGate from '@/components/job/ScriptGate.vue'
-import StepBar from '@/components/job/StepBar.vue'
+import StepBar from '@/components/pipeline/StepBar.vue'
+import RenderGate from '@/components/job/RenderGate.vue'
 import ThumbnailGate from '@/components/job/ThumbnailGate.vue'
 import VoiceGate from '@/components/job/VoiceGate.vue'
 import { useJob } from '@/composables/useJob'
@@ -29,7 +32,7 @@ const shown = computed(() => viewing.value ?? job.value?.stage ?? '')
 const past = computed(() => viewing.value !== null)
 const imagesMode = computed(() => (shown.value === 'storyboard' ? 'storyboard' : 'images'))
 const canReopen = computed(
-  () => (job.value?.status === 'waiting' || job.value?.status === 'failed') && !job.value?.action,
+  () => ['waiting', 'failed', 'done'].includes(job.value?.status ?? '') && !job.value?.action,
 )
 const vertical = computed(() => page.value?.format !== 'long')
 const flags = computed(() => (job.value ? (job.value.flags[job.value.stage] ?? []) : []))
@@ -53,6 +56,7 @@ const redoLabels: Record<string, string> = {
   storyboard: 'New scenes',
   images: 'Redraw all',
   voice: 'Record all again',
+  render: 'Re-render',
   thumbnail: 'New image',
 }
 
@@ -94,6 +98,7 @@ const reopen = (stage: string) =>
     await api.post(`/studio/jobs/${id.value}/reopen/${stage}`)
     viewing.value = null
   })
+const publish = () => act(() => api.post(`/studio/jobs/${id.value}/publish`))
 const redo = (notes = '') => act(() => api.post(`/studio/jobs/${id.value}/redo`, { notes }))
 const setThumbnailText = (text: string) =>
   act(() => api.put(`/studio/jobs/${id.value}/thumbnail`, { text }))
@@ -103,6 +108,8 @@ const redraw = (scene: number, prompt: string, style: string) =>
   act(() => api.post(`/studio/jobs/${id.value}/scenes/${scene}/image`, { prompt, style }))
 const saveScene = (scene: number, prompt: string, style: string) =>
   act(() => api.put(`/studio/jobs/${id.value}/scenes/${scene}`, { prompt, style }))
+const writePrompt = (scene: number) =>
+  act(() => api.post(`/studio/jobs/${id.value}/scenes/${scene}/prompt`, { notes: '' }))
 const checkImages = () => act(() => api.post(`/studio/jobs/${id.value}/images/check`))
 const rerecord = (scene: number, text?: string) =>
   act(() => api.post(`/studio/jobs/${id.value}/scenes/${scene}/voice`, { text }))
@@ -146,42 +153,27 @@ const rerecord = (scene: number, text?: string) =>
     <p v-if="actionError" class="mb-5 text-sm whitespace-pre-line text-bad">{{ actionError }}</p>
 
     <!-- queued / working: live progress lines, the last one is happening now -->
-    <div
+    <ProgressLog
       v-if="!past && !atGate && (job.status === 'running' || job.status === 'queued')"
-      class="mx-auto max-w-md py-16"
-    >
-      <span
-        v-if="!job.progress.length"
-        class="mx-auto block size-5 animate-spin rounded-full border-2 border-accent border-t-transparent"
-      />
-      <ol class="space-y-2.5 border-l border-line pl-5">
-        <li
-          v-for="(line, i) in job.progress"
-          :key="i"
-          class="relative text-sm"
-          :class="i === job.progress.length - 1 ? 'text-fg' : 'text-muted'"
-        >
-          <span
-            class="absolute top-1.5 -left-[23px] size-1.5 rounded-full"
-            :class="i === job.progress.length - 1 ? 'animate-pulse bg-accent' : 'bg-good'"
-          />
-          {{ line }}
-        </li>
-      </ol>
-    </div>
+      :lines="job.progress"
+    />
 
     <!-- failed -->
-    <div
+    <FailedPanel
       v-else-if="!past && job.status === 'failed'"
-      class="grid place-items-center gap-4 py-20 text-center"
-    >
-      <AlertTriangle class="size-6 text-bad" />
-      <p class="max-w-xl text-sm text-muted">{{ job.error }}</p>
-      <BaseButton :loading="acting" @click="redo()"><RotateCcw class="size-4" />Retry</BaseButton>
-    </div>
+      :error="job.error"
+      :busy="acting"
+      @retry="redo()"
+    />
 
     <!-- finished -->
-    <FinalPanel v-else-if="!past && job.status === 'done'" :page="page" :vertical="vertical" />
+    <FinalPanel
+      v-else-if="!past && job.status === 'done'"
+      :page="page"
+      :vertical="vertical"
+      :publishing="acting"
+      @publish="publish"
+    />
 
     <!-- the current gate (the human's turn), or a past step's result (read-only, can be reopened) -->
     <template v-else>
@@ -191,14 +183,11 @@ const rerecord = (scene: number, text?: string) =>
       >
         <p class="text-sm text-muted">
           <span class="text-fg capitalize">{{ viewing }}</span>
-          <template v-if="job.status !== 'done'">
-            · reopening it remakes the steps after it</template
-          >
+          · reopening it remakes the steps after it
         </p>
         <div class="flex gap-2">
           <BaseButton variant="ghost" @click="viewing = null">Back</BaseButton>
           <BaseButton
-            v-if="job.status !== 'done'"
             :disabled="!canReopen"
             :loading="acting"
             @click="reopen(viewing!)"
@@ -228,9 +217,11 @@ const rerecord = (scene: number, text?: string) =>
           :vertical="vertical"
           :pending="pendingScene"
           :checking="job.action?.type === 'check'"
+          :writing="job.action?.type === 'write_prompt'"
           :busy="acting || !!job.action"
           @draw="redraw"
           @save="saveScene"
+          @write="writePrompt"
           @check="checkImages"
         />
         <VoiceGate
@@ -239,6 +230,7 @@ const rerecord = (scene: number, text?: string) =>
           :pending="pendingScene"
           @rerecord="rerecord"
         />
+        <RenderGate v-else-if="shown === 'render' && page.video" :video="page.video" :vertical="vertical" />
         <ThumbnailGate
           v-else-if="shown === 'thumbnail' && page.thumbnail"
           :thumbnail="page.thumbnail"
