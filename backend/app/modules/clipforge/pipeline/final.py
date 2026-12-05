@@ -10,6 +10,7 @@ from app.core.clients.captions import merge_punctuation, write_ass
 from app.core.clients.whisper import Word, transcribe_words
 from app.modules.clipforge.config import Look
 from app.modules.clipforge.pipeline import commentary
+from app.modules.clipforge.pipeline.cut import Cut
 from app.modules.clipforge.pipeline.framing import Frame, vertical
 from app.modules.clipforge.pipeline.media import aspect, ffmpeg
 from app.modules.clipforge.pipeline.separate import BED
@@ -65,17 +66,17 @@ def video_filter(pre: float, look: Look, captions: Path, framed: str) -> str:
             f"[m]setpts=PTS-STARTPTS[g];[i][g]concat=n=2:v=1:a=0,ass={captions}[v]")
 
 
-def render_final(video: Path, start: float, end: float, frames: list[Frame], folder: Path, look: Look) -> Path:
+def render_final(video: Path, cut: Cut, frames: list[Frame], folder: Path, look: Look) -> Path:
     lines = commentary.load(folder)
     pre = commentary.preroll(lines)
-    total = pre + end - start
+    total = pre + cut.length
     lines = timed(lines)
     voice = voice_track(folder, lines, total)
     captions = write_ass(caption_words(folder, lines), folder / CAPTIONS, size=(look.width, look.height),
                          font_size=look.caption_font_size, max_words=look.caption_max_words)
     delay = int(pre * 1000)  # the game sound starts with the gameplay
-    framed = vertical(frames, start, end, (look.width, look.height), aspect(video), FPS, out="g")
-    ffmpeg("-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", str(video), "-i", str(folder / BED), "-i", str(voice),
+    framed = vertical(frames, cut, (look.width, look.height), aspect(video), FPS, out="g")
+    ffmpeg("-ss", f"{cut.start:.2f}", "-to", f"{cut.end:.2f}", "-i", str(video), "-i", str(folder / BED), "-i", str(voice),
            "-filter_complex",
            f"{video_filter(pre, look, captions, framed)};"
            f"[1:a]adelay={delay}:all=1,{duck(lines, look.duck_volume)}[b];[2:a]volume={look.voice_volume}[c];"

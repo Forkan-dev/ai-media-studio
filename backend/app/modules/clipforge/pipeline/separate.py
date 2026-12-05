@@ -9,7 +9,8 @@ import numpy as np
 import soundfile as sf
 
 from app.modules.clipforge.models import Voices
-from app.modules.clipforge.pipeline.media import audio_part
+from app.modules.clipforge.pipeline.cut import Cut
+from app.modules.clipforge.pipeline.media import audio_part, keep_audio
 
 MODEL = "htdemucs"
 VOICE_LEVEL = {Voices.REMOVE: 0.0, Voices.QUIET: 0.25, Voices.KEEP: 1.0}
@@ -25,13 +26,15 @@ def _demucs():
     return get_model(MODEL).to(device).eval(), device
 
 
-def separate(video: Path, start: float, end: float, folder: Path) -> None:
-    """folder/game.wav (drums + bass + other) and folder/vocals.wav, both stereo at the model's rate."""
+def separate(video: Path, cut: Cut, folder: Path) -> None:
+    """folder/game.wav (drums + bass + other) and folder/vocals.wav of the cut's kept parts, both stereo at the
+    model's rate."""
     import torch
     from demucs.apply import apply_model
 
     model, device = _demucs()
-    raw = audio_part(video, start, end, folder / "raw.wav", rate=model.samplerate, channels=2)
+    raw = audio_part(video, cut.start, cut.end, folder / "raw.wav", rate=model.samplerate, channels=2,
+                     keep=keep_audio(cut))
     audio, sr = sf.read(raw, dtype="float32")
     raw.unlink()
     with torch.no_grad():

@@ -95,6 +95,15 @@ class Framing(BaseModel):
     frames: list[Frame]
 
 
+class Removal(BaseModel):
+    start: float
+    end: float
+
+
+class Removals(BaseModel):
+    removals: list[Removal]
+
+
 class Mix(BaseModel):
     voices: str
     game_volume: float
@@ -123,6 +132,11 @@ async def edit_cut(clip_id: int, body: CutEdit):
 @router.put("/clips/{clip_id}/frames", status_code=202)
 async def set_frames(clip_id: int, body: Framing):
     return await client.set_frames(clip_id, body.model_dump())
+
+
+@router.put("/clips/{clip_id}/removals", status_code=202)
+async def set_removals(clip_id: int, body: Removals):
+    return await client.set_removals(clip_id, body.model_dump())
 
 
 @router.post("/clips/{clip_id}/title", status_code=202)

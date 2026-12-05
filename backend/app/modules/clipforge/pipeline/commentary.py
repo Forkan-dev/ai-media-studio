@@ -11,6 +11,7 @@ from app.core.clients.tts import synthesize
 from app.core.prompts import render
 from app.modules.clipforge.config import Commentator
 from app.modules.clipforge.pipeline.analyze import Analysis, Heard, Seen, timeline
+from app.modules.clipforge.pipeline.cut import Cut
 
 PROMPTS = ["clipforge"]
 INTRO_AT = 0.3  # seconds into the intro part
@@ -36,14 +37,15 @@ class _Script(BaseModel):
     lines: list[_Line] = Field(min_length=1, max_length=6)
 
 
-def write(a: Analysis, start: float, end: float, title: str, category: str, game: str, persona: str,
-          notes: str = "") -> list[Line]:
-    length = end - start
-    seen = [Seen(t=s.t, what=s.what) for s in a.seen if start <= s.t <= end]
-    heard = [Heard(text=w.text, start=w.start, end=w.end) for w in a.heard if start <= w.start <= end]
+def write(a: Analysis, cut: Cut, title: str, category: str, game: str, persona: str, notes: str = "") -> list[Line]:
+    """The lines for the kept parts only, timed in seconds of the joined video."""
+    length, at = cut.length, cut.to_output
+    seen = [Seen(t=at(s.t), what=s.what) for s in a.seen if cut.covers(s.t)]
+    heard = [Heard(text=w.text, start=at(w.start), end=at(w.end)) for w in a.heard if cut.covers(w.start)]
+    cuts = [at(c) for c in a.cuts if cut.covers(c)]
     system = render(PROMPTS, "commentary", persona=persona, length=int(length), game=game, title=title,
-                    category=category, what_happens=a.what_happens, payoff=round(a.payoff - start),
-                    last=int(length - LAST_LINE_BEFORE), timeline=timeline(seen, heard, start, a.cuts),
+                    category=category, what_happens=a.what_happens, payoff=round(at(a.payoff)),
+                    last=int(length - LAST_LINE_BEFORE), timeline=timeline(seen, heard, 0, cuts),
                     notes=f"Wishes from the creator: {notes}" if notes.strip() else "")
     script = chat_json(system, "Write the voice-over now.", _Script, temperature=0.8)
     lines = [Line(at=INTRO_AT, text=script.intro.strip(), intro=True)]

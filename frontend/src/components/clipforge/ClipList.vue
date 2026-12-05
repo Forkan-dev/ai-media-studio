@@ -23,12 +23,16 @@ defineProps<{ clips: Clip[] }>()
                 class="rounded-full bg-accent/10 px-2 py-px text-[11px] text-accent capitalize"
                 >{{ c.category }}</span
               >
-              <span class="tabular-nums">{{ clock(c.start) }} · {{ Math.round(c.end - c.start) }}s</span>
+              <span class="tabular-nums"
+                >{{ clock(c.start) }} · {{ Math.round(c.end - c.start) }}s</span
+              >
               <span class="capitalize">· {{ c.stage }}</span>
             </p>
           </div>
           <StatusBadge :status="c.status" />
-          <ChevronRight class="size-4 text-muted transition group-hover:translate-x-0.5 group-hover:text-fg" />
+          <ChevronRight
+            class="size-4 text-muted transition group-hover:translate-x-0.5 group-hover:text-fg"
+          />
         </RouterLink>
       </li>
     </ul>

@@ -68,6 +68,10 @@ async def set_frames(clip_id: int, body: dict[str, Any]) -> dict:
     return await system.put(f"{BASE}/clips/{clip_id}/frames", body)
 
 
+async def set_removals(clip_id: int, body: dict[str, Any]) -> dict:
+    return await system.put(f"{BASE}/clips/{clip_id}/removals", body)
+
+
 async def retitle(clip_id: int) -> dict:
     return await system.post(f"{BASE}/clips/{clip_id}/title")
 

@@ -10,8 +10,9 @@ from app.core.errors import InvalidInputError, InvalidStateError
 from app.core.models import Base
 from app.core.pipeline import PipelineStatus
 from app.modules.clipforge.config import ClipForgeConfig, Commentator
-from app.modules.clipforge.models import Clip, ClipFrame, Source, Voices
+from app.modules.clipforge.models import Clip, ClipFrame, ClipRemoval, Source, Voices
 from app.modules.clipforge.pipeline import analyze, commentary, framing, rank
+from app.modules.clipforge.pipeline.cut import Cut, Removal
 from app.modules.clipforge.pipeline.framing import Frame
 from app.modules.clipforge.repositories import ClipRepository, SourceRepository
 from app.modules.clipforge.services.clip_service import ClipService
@@ -148,18 +149,56 @@ def test_framing_replaces_the_frames_and_makes_the_preview_again(sessions, clips
 
 def test_the_frame_in_effect_at_the_cut_start_comes_first():
     frames = [Frame(at=90, x=0), Frame(at=105, x=1, glide=True), Frame(at=200, x=0.3)]
-    ps = framing.parts(frames, 100, 140)  # 90 is before the start: it holds until 105; 200 is after the end
+    ps = framing.parts(frames, Cut(100, 140))  # 90 is before the start: it holds until 105; 200 is after the end
     assert [(p.at, p.x, p.glide) for p in ps] == [(0, 0, False), (5, 1, True)]
-    assert framing.parts([], 100, 140) == [Frame(at=0)]  # no frames: centre crop
+    assert framing.parts([], Cut(100, 140)) == [Frame(at=0)]  # no frames: centre crop
     expr = framing.curve(ps, "x", "t")
     assert expr.startswith("if(lt(t,5.0),0.0,if(lt(t,5.600),0.0+(1.0000)*")  # holds, then eases over 0.6 s
 
 
 def test_a_graph_has_fit_only_where_a_fit_frame_is():
-    crop = framing.vertical([Frame(at=0)], 0, 10, (540, 960), 16 / 9, 30)
+    crop = framing.vertical([Frame(at=0)], Cut(0, 10), (540, 960), 16 / 9, 30)
     assert "zoompan" in crop and "overlay" not in crop
-    mixed = framing.vertical([Frame(at=0), Frame(at=4, mode="fit")], 0, 10, (540, 960), 16 / 9, 30)
-    assert "enable='between(t,4.0,9.999)'" in mixed
+    mixed = framing.vertical([Frame(at=0), Frame(at=4, mode="fit")], Cut(0, 10), (540, 960), 16 / 9, 30)
+    assert "enable='between(t,4.0,9.999)'" in mixed and "select" not in mixed
+
+
+def test_a_removed_part_is_cut_out_and_the_rest_joined():
+    cut = Cut.of(100, 140, [Removal(start=110, end=114), Removal(start=113, end=118), Removal(start=150, end=160)])
+    assert cut.removed == ((110, 118),)  # overlapping parts joined; one outside the cut is left out
+    assert (cut.kept, cut.length) == ([(100, 110), (118, 140)], 32)
+    assert [cut.to_output(t) for t in (100, 105, 112, 120, 140)] == [0, 5, 10, 12, 32]  # removed time: where cut
+    assert (cut.covers(112), cut.covers(120)) == (False, True)
+    assert cut.select() == "gte(t,0.000)*lt(t,10.000)+gte(t,18.000)*lt(t,40.000)"
+    assert Cut(100, 140).select() is None  # nothing removed: no filter
+
+    frames = [Frame(at=100), Frame(at=111, x=0), Frame(at=116, x=1), Frame(at=125, mode="fit")]
+    ps = framing.parts(frames, cut)  # 111 and 116 both land where the part was cut: the later one wins
+    assert [(p.at, p.x, p.mode) for p in ps] == [(0, 0.5, "crop"), (10, 1, "crop"), (17, 0.5, "fit")]
+    graph = framing.vertical(frames, cut, (540, 960), 16 / 9, 30)
+    assert "select='gte(t,0.000)" in graph and "between(t,17.0,31.999)" in graph
+
+
+def test_removing_parts_at_the_cut_gate(sessions, clips, source):
+    clip = at(clips, clips.create_for(source)[0], "cut")  # 0..40
+    clip = clips.set_removals(clip.id, [Removal(start=20, end=25), Removal(start=5, end=8)])
+    assert [(r.start, r.end) for r in clip.removals] == [(5, 8), (20, 25)]  # in time order
+    assert clip.action == {"type": "trim"}
+    clip = clips.set_removals(at(clips, clip, "cut").id, [Removal(start=5, end=9)])  # replaces them all
+    assert [(r.start, r.end) for r in clips.get(clip.id).removals] == [(5, 9)]
+
+    clip = at(clips, clip, "cut")
+    for bad in ([Removal(start=5, end=5.1)],  # a slip of the mouse
+                [Removal(start=30, end=50)],  # outside the cut
+                [Removal(start=1, end=37)]):  # leaves less than 5 s
+        with pytest.raises(InvalidInputError):
+            clips.set_removals(clip.id, bad)
+    with pytest.raises(InvalidInputError):  # a shorter cut is checked without its removed part (4 s left)
+        clips.edit_cut(clip.id, None, 3, 11)  # 8 s, minus 4 s removed
+    with sessions() as s:  # deleting the clip deletes its removed parts
+        s.delete(s.get(Clip, clip.id))
+        s.commit()
+        assert s.query(ClipRemoval).count() == 0
 
 
 def test_one_commentator_for_all_videos_and_its_checks(sessions, tmp_path):

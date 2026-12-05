@@ -6,7 +6,12 @@ import BaseCard from '@/components/BaseCard.vue'
 import SegmentedControl from '@/components/form/SegmentedControl.vue'
 import type { Clip, Voices } from '@/api'
 
-const props = defineProps<{ clip: Clip; audio: string | null; mixing: boolean; readonly?: boolean }>()
+const props = defineProps<{
+  clip: Clip
+  audio: string | null
+  mixing: boolean
+  readonly?: boolean
+}>()
 const emit = defineEmits<{ mix: [voices: Voices, gameVolume: number] }>()
 
 const voices = ref<string>(props.clip.voices)
@@ -36,7 +41,9 @@ const hints: Record<string, string> = {
   <BaseCard title="Sound">
     <template #actions>
       <span v-if="mixing" class="flex items-center gap-2 text-xs text-muted">
-        <span class="size-3 animate-spin rounded-full border-2 border-accent border-t-transparent" />Mixing
+        <span
+          class="size-3 animate-spin rounded-full border-2 border-accent border-t-transparent"
+        />Mixing
       </span>
     </template>
     <div class="max-w-xl space-y-5">
@@ -51,7 +58,14 @@ const hints: Record<string, string> = {
           <p class="text-xs text-muted">
             Game volume · <span class="tabular-nums text-fg">{{ Math.round(volume * 100) }}%</span>
           </p>
-          <input v-model.number="volume" type="range" min="0" max="1.5" step="0.05" class="w-full accent-accent" />
+          <input
+            v-model.number="volume"
+            type="range"
+            min="0"
+            max="1.5"
+            step="0.05"
+            class="w-full accent-accent"
+          />
         </div>
       </fieldset>
     </div>

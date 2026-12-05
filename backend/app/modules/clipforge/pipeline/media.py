@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from app.core.config import settings
+from app.modules.clipforge.pipeline.cut import Cut
 from app.modules.clipforge.pipeline.framing import Frame, vertical
 
 PREVIEW_SIZE, PREVIEW_FPS = (540, 960), 30  # gate previews: small, fast to make
@@ -14,8 +15,15 @@ def ffmpeg(*args: str) -> None:
     subprocess.run([settings.ffmpeg_bin, "-y", "-loglevel", "error", *args], check=True)
 
 
-def audio_part(media: Path, start: float, end: float, out: Path, rate: int = 16000, channels: int = 1) -> Path:
-    ffmpeg("-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", str(media), "-vn",
+def keep_audio(cut: Cut) -> list[str]:
+    """FFmpeg args: only the cut's kept parts of the sound, joined (none when nothing is removed)."""
+    keep = cut.select()
+    return ["-af", f"aselect='{keep}',asetpts=N/SR/TB"] if keep else []
+
+
+def audio_part(media: Path, start: float, end: float, out: Path, rate: int = 16000, channels: int = 1,
+               keep: list[str] | None = None) -> Path:
+    ffmpeg("-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", str(media), "-vn", *(keep or []),
            "-ac", str(channels), "-ar", str(rate), str(out))
     return out
 
@@ -45,11 +53,11 @@ def aspect(video: Path) -> float:
     return w / h
 
 
-def preview(video: Path, start: float, end: float, frames: list[Frame], out: Path) -> Path:
-    """The cut as a small vertical video (framed like the Short) with its original sound."""
-    graph = vertical(frames, start, end, PREVIEW_SIZE, aspect(video), PREVIEW_FPS)
-    ffmpeg("-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", str(video), "-filter_complex", graph,
-           "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+def preview(video: Path, cut: Cut, frames: list[Frame], out: Path) -> Path:
+    """The cut (its kept parts, joined) as a small vertical video, framed like the Short, with its original sound."""
+    graph = vertical(frames, cut, PREVIEW_SIZE, aspect(video), PREVIEW_FPS)
+    ffmpeg("-ss", f"{cut.start:.2f}", "-to", f"{cut.end:.2f}", "-i", str(video), "-filter_complex", graph,
+           "-map", "[v]", "-map", "0:a?", *keep_audio(cut), "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(out))
     return out
 

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /** Cut gate: watch the cut; change the title (or ✨ the AI watches the cut and titles it again);
- *  move start / end, also beyond the AI's cut (the preview is made again). */
-import { ref, watch } from 'vue'
+ *  move start / end, also beyond the AI's cut; remove parts from the middle (the preview is made again). */
+import { computed, ref, watch } from 'vue'
 import { Sparkles } from 'lucide-vue-next'
 import BaseCard from '@/components/BaseCard.vue'
 import CutEditor from '@/components/clipforge/CutEditor.vue'
 import FrameEditor from '@/components/clipforge/FrameEditor.vue'
-import type { Clip, Frame } from '@/api'
+import RemoveEditor from '@/components/clipforge/RemoveEditor.vue'
+import type { Clip, Frame, Removal } from '@/api'
+import { kept, merged, toOutput, toSource } from '@/cut'
 
 const props = defineProps<{
   clip: Clip
@@ -22,9 +24,21 @@ const emit = defineEmits<{
   cut: [start: number, end: number]
   retitle: []
   frames: [frames: Frame[]]
+  removals: [removals: Removal[]]
 }>()
 
+/** the preview plays the kept parts joined: its time is mapped to / from the source's time */
 const player = ref<HTMLVideoElement>()
+const removed = computed(() => merged(props.clip.removals, props.clip.start, props.clip.end))
+const keep = computed(() => kept(removed.value, props.clip.start, props.clip.end))
+const now = () => toSource(keep.value, player.value?.currentTime ?? 0)
+const at = ref(props.clip.start) // the player's position, source seconds
+const track = () => (at.value = now())
+function seek(t: number) {
+  if (player.value) player.value.currentTime = toOutput(keep.value, t)
+  at.value = t
+}
+const working = computed(() => ['recut', 'reframe', 'trim'].includes(props.pending ?? ''))
 const title = ref(props.clip.title)
 watch(
   () => props.clip.title,
@@ -60,14 +74,18 @@ function changeCut(start: number, end: number) {
           :src="preview"
           controls
           class="h-[34rem] rounded-lg bg-black"
-          :class="(pending === 'recut' || pending === 'reframe') && 'opacity-40'"
+          :class="working && 'opacity-40'"
+          @timeupdate="track"
+          @seeked="track"
+          @loadedmetadata="track"
         />
-        <div
-          v-if="pending === 'recut' || pending === 'reframe'"
-          class="absolute inset-0 grid place-items-center text-sm text-fg"
-        >
-          <span class="flex items-center gap-2 rounded-full bg-surface/90 px-3 py-1.5 ring-1 ring-accent/30">
-            <span class="size-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+        <div v-if="working" class="absolute inset-0 grid place-items-center text-sm text-fg">
+          <span
+            class="flex items-center gap-2 rounded-full bg-surface/90 px-3 py-1.5 ring-1 ring-accent/30"
+          >
+            <span
+              class="size-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent"
+            />
             {{ pending === 'reframe' ? 'Framing' : 'Cutting' }}
           </span>
         </div>
@@ -115,8 +133,21 @@ function changeCut(start: number, end: number) {
           :start="cut.start"
           :end="cut.end"
           :duration="duration"
-          :now="() => cut.start + (player?.currentTime ?? 0)"
+          :removals="clip.removals"
+          :now="now"
           @change="changeCut"
+        />
+      </BaseCard>
+
+      <BaseCard v-if="!readonly" title="Remove a part">
+        <RemoveEditor
+          :start="clip.start"
+          :end="clip.end"
+          :removals="clip.removals"
+          :at="at"
+          :disabled="pending !== null"
+          @seek="seek"
+          @save="(r) => emit('removals', r)"
         />
       </BaseCard>
 
@@ -126,7 +157,8 @@ function changeCut(start: number, end: number) {
           :start="clip.start"
           :end="clip.end"
           :wide="wide"
-          :pending="pending === 'reframe' || pending === 'recut'"
+          :removed="removed"
+          :pending="working"
           :disabled="pending !== null"
           @save="(f) => emit('frames', f)"
         />

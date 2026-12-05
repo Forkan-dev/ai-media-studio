@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, status
 
 from app.modules.clipforge.dependencies import clip_service
-from app.modules.clipforge.schemas import ClipOut, CutEdit, Framing, LineEdit, Mix, Notes
+from app.modules.clipforge.schemas import ClipOut, CutEdit, Framing, LineEdit, Mix, Notes, Removals
 from app.modules.clipforge.services.clip_service import ClipService
 
 router = APIRouter(tags=["clipforge"])
@@ -34,6 +34,12 @@ def edit_cut(clip_id: int, body: CutEdit, clips: ClipService = Depends(clip_serv
 def set_frames(clip_id: int, body: Framing, clips: ClipService = Depends(clip_service)):
     """Cut gate: how the clip turns vertical, part by part (the preview is made again)."""
     return clips.set_frames(clip_id, body.frames)
+
+
+@router.put("/clips/{clip_id}/removals", response_model=ClipOut, status_code=status.HTTP_202_ACCEPTED)
+def set_removals(clip_id: int, body: Removals, clips: ClipService = Depends(clip_service)):
+    """Cut gate: cut parts out of the middle; the parts around each are joined (the preview is made again)."""
+    return clips.set_removals(clip_id, body.removals)
 
 
 @router.post("/clips/{clip_id}/title", response_model=ClipOut, status_code=status.HTTP_202_ACCEPTED)

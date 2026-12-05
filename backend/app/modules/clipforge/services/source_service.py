@@ -100,7 +100,7 @@ class SourceService(PipelineService[Source, SourceContext]):
         source = self._at_rank(source_id)
         if not 0 <= start < end <= source.duration:
             raise InvalidInputError(f"The cut must be inside the video (0 to {source.duration:.0f} s)")
-        check_length(start, end)
+        check_length(end - start)
         folder = Path(source.folder)
         moments = rank.load(folder)
         moment = next((m for m in moments if m.id == moment_id), None)

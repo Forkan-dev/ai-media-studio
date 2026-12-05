@@ -2,21 +2,34 @@
 /** Move a moment's start / end anywhere in the source video: nudge by seconds, or set to where the player is. */
 import { computed } from 'vue'
 import { Crosshair, Minus, Plus } from 'lucide-vue-next'
+import type { Removal } from '@/api'
+import { kept, merged, MIN_SECONDS, total } from '@/cut'
 import { clock } from '@/format'
 
-const MIN_SECONDS = 5
 const MAX_SECONDS = 180 // YouTube Shorts: up to 3 minutes
 
-const props = defineProps<{ start: number; end: number; duration: number; now: () => number }>()
+const props = withDefaults(
+  defineProps<{
+    start: number
+    end: number
+    duration: number
+    removals?: Removal[]
+    now: () => number
+  }>(),
+  { removals: () => [] },
+)
 const emit = defineEmits<{ change: [start: number, end: number] }>()
 
-const length = computed(() => props.end - props.start)
+/** the Short's length: the cut without its removed parts */
+const shortLength = (start: number, end: number) =>
+  total(kept(merged(props.removals, start, end), start, end))
+const length = computed(() => shortLength(props.start, props.end))
 
 /** The cut if it stays valid (inside the video, 5 s to 3 min), else null. */
 function valid(start: number, end: number): [number, number] | null {
   start = Math.max(0, Math.round(start * 10) / 10)
   end = Math.min(props.duration || Infinity, Math.round(end * 10) / 10)
-  const len = end - start
+  const len = shortLength(start, end)
   return len >= MIN_SECONDS && len <= MAX_SECONDS ? [start, end] : null
 }
 const startTo = (t: number) => valid(t, props.end)

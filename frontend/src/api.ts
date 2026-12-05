@@ -145,6 +145,12 @@ export interface Frame {
   glide: boolean // pan smoothly from the frame before
 }
 
+/** A part cut out of the middle of a clip (seconds in the source video); the parts around it are joined. */
+export interface Removal {
+  start: number
+  end: number
+}
+
 /** ClipForge: one Short cut from a source's moment. */
 export interface Clip extends PipelineItem {
   source_id: number
@@ -156,6 +162,7 @@ export interface Clip extends PipelineItem {
   voices: Voices
   game_volume: number
   frames: Frame[] // in time order; none = centre crop
+  removals: Removal[] // in time order
   action: { type: string; line?: number } | null // a queued change at the gate
 }
 

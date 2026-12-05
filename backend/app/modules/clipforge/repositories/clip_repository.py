@@ -2,7 +2,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.pipeline import PipelineRepository
-from app.modules.clipforge.models import Clip, ClipFrame
+from app.modules.clipforge.models import Clip, ClipFrame, ClipRemoval
 
 
 class ClipRepository(PipelineRepository[Clip]):
@@ -15,10 +15,10 @@ class ClipRepository(PipelineRepository[Clip]):
         with self._sessions() as db:
             return list(db.scalars(select(Clip).where(Clip.source_id == source_id).order_by(Clip.id)))
 
-    def replace_frames(self, clip_id: int, frames: list[ClipFrame]) -> None:
-        """The clip's frames become `frames`, in one transaction (the old ones are deleted first: the new ones
-        may start at the same seconds)."""
+    def replace(self, model: type[ClipFrame | ClipRemoval], clip_id: int, rows: list[ClipFrame | ClipRemoval]) -> None:
+        """The clip's frames (or removed parts) become `rows`, in one transaction (the old ones are deleted first:
+        the new ones may start at the same seconds)."""
         with self._sessions() as db:
-            db.execute(delete(ClipFrame).where(ClipFrame.clip_id == clip_id))
-            db.add_all(frames)
+            db.execute(delete(model).where(model.clip_id == clip_id))
+            db.add_all(rows)
             db.commit()

@@ -11,8 +11,16 @@ import { clock } from '@/format'
 
 const SAVE_AFTER_MS = 500 // a cut saves once the nudging stops
 
-const props = defineProps<{ moments: Moment[]; video: string | null; duration: number; readonly?: boolean }>()
-const emit = defineEmits<{ picks: [ids: number[]]; cut: [id: number, start: number, end: number] }>()
+const props = defineProps<{
+  moments: Moment[]
+  video: string | null
+  duration: number
+  readonly?: boolean
+}>()
+const emit = defineEmits<{
+  picks: [ids: number[]]
+  cut: [id: number, start: number, end: number]
+}>()
 
 const player = ref<HTMLVideoElement>()
 const playing = ref(false)
@@ -31,7 +39,9 @@ watch(
     // a draft goes once the server has it (a pick saved meanwhile must not undo an unsaved cut)
     const saved = new Map(moments.map((m) => [m.id, m]))
     drafts.value = new Map(
-      [...drafts.value].filter(([id, d]) => saved.get(id)?.start !== d.start || saved.get(id)?.end !== d.end),
+      [...drafts.value].filter(
+        ([id, d]) => saved.get(id)?.start !== d.start || saved.get(id)?.end !== d.end,
+      ),
     )
   },
   { immediate: true },
@@ -45,7 +55,11 @@ function play(m: Moment) {
   if (!video) return
   if (selected.value?.id === m.id && playing.value) return video.pause()
   const cut = view(m)
-  if (selected.value?.id !== m.id || video.currentTime < cut.start || video.currentTime >= cut.end) {
+  if (
+    selected.value?.id !== m.id ||
+    video.currentTime < cut.start ||
+    video.currentTime >= cut.end
+  ) {
     video.currentTime = cut.start
   }
   selectedId.value = m.id
@@ -111,14 +125,21 @@ const count = computed(() => picked.value.size)
           </span>
         </div>
         <div class="flex flex-wrap gap-x-4 gap-y-1">
-          <span v-for="name in scoreNames" :key="name" class="flex items-center gap-1.5 text-xs text-muted">
+          <span
+            v-for="name in scoreNames"
+            :key="name"
+            class="flex items-center gap-1.5 text-xs text-muted"
+          >
             <span class="capitalize">{{ name }}</span>
             <ScoreDot :score="selected.scores[name] ?? 0" />
           </span>
           <span class="flex items-center gap-1.5 text-xs text-muted">
             Signals
             <span class="h-1 w-12 overflow-hidden rounded-full bg-raised">
-              <span class="block h-full rounded-full bg-accent" :style="{ width: `${selected.signal * 100}%` }" />
+              <span
+                class="block h-full rounded-full bg-accent"
+                :style="{ width: `${selected.signal * 100}%` }"
+              />
             </span>
           </span>
         </div>
@@ -147,16 +168,16 @@ const count = computed(() => picked.value.size)
           :key="m.id"
           class="group flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition"
           :class="
-            selected?.id === m.id
-              ? 'bg-accent/10 ring-1 ring-accent/30'
-              : 'hover:bg-raised/60'
+            selected?.id === m.id ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-raised/60'
           "
           @click="select(m)"
         >
           <span class="w-5 text-right text-xs tabular-nums text-muted">{{ i + 1 }}</span>
           <button
             class="grid size-8 shrink-0 place-items-center rounded-full transition"
-            :class="selected?.id === m.id && playing ? 'bg-accent text-bg' : 'bg-raised hover:text-fg'"
+            :class="
+              selected?.id === m.id && playing ? 'bg-accent text-bg' : 'bg-raised hover:text-fg'
+            "
             :disabled="!video"
             title="Play this cut"
             @click.stop="play(m)"
@@ -164,7 +185,9 @@ const count = computed(() => picked.value.size)
             <component :is="selected?.id === m.id && playing ? Pause : Play" class="size-3.5" />
           </button>
           <div class="min-w-0 flex-1">
-            <p class="truncate text-sm" :class="picked.has(m.id) ? 'text-fg' : 'text-muted'">{{ m.title }}</p>
+            <p class="truncate text-sm" :class="picked.has(m.id) ? 'text-fg' : 'text-muted'">
+              {{ m.title }}
+            </p>
             <p class="text-xs tabular-nums text-muted">
               {{ clock(m.start) }} · {{ Math.round(m.end - m.start) }}s
             </p>

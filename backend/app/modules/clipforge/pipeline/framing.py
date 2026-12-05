@@ -4,6 +4,7 @@ blurred copy of itself. Builds the FFmpeg filter; the preview and the final vide
 from pydantic import BaseModel, Field
 
 from app.modules.clipforge.models import MAX_ZOOM, FrameMode
+from app.modules.clipforge.pipeline.cut import Cut
 
 GLIDE_SECONDS = 0.6  # a glide's pan from the frame before
 FIT_LOOK = "boxblur=20:2,eq=brightness=-0.15"  # the background behind a fitted picture
@@ -18,13 +19,22 @@ class Frame(BaseModel):
     glide: bool = False
 
 
-def parts(frames: list[Frame], start: float, end: float) -> list[Frame]:
-    """The frames of the cut, `at` in seconds from its start. The first one starts at 0: the frame in effect at
-    the start (the last one before it, else the first one); frames after the end are left out."""
-    frames = sorted(frames, key=lambda f: f.at) or [Frame(at=start)]
-    before = [f for f in frames if f.at <= start]
-    first = (before[-1] if before else frames[0]).model_copy(update={"at": 0.0, "glide": False})
-    return [first, *(f.model_copy(update={"at": round(f.at - start, 2)}) for f in frames if start < f.at < end)]
+def parts(frames: list[Frame], cut: Cut) -> list[Frame]:
+    """The frames of the cut, `at` in seconds of the joined video. The first one starts at 0: the frame in effect
+    at the start (the last one before it, else the first one); frames after the end are left out. A frame inside
+    a removed part starts where it was cut (the later one wins when two land on the same second)."""
+    frames = sorted(frames, key=lambda f: f.at) or [Frame(at=cut.start)]
+    before = [f for f in frames if f.at <= cut.start]
+    ps = [(before[-1] if before else frames[0]).model_copy(update={"at": 0.0, "glide": False})]
+    for f in frames:
+        if not cut.start < f.at < cut.end:
+            continue
+        at = cut.to_output(f.at)
+        if at <= ps[-1].at:  # same second as the part before: this frame replaces it
+            ps[-1] = f.model_copy(update={"at": ps[-1].at, "glide": f.glide and len(ps) > 1})
+        elif at < cut.length:
+            ps.append(f.model_copy(update={"at": at}))
+    return ps
 
 
 def _glides(ps: list[Frame], i: int) -> bool:
@@ -59,13 +69,15 @@ def _fit(w: int, h: int, fps: int) -> str:
             f"[ff]scale={w}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setpts=N/{fps}/TB")
 
 
-def vertical(frames: list[Frame], start: float, end: float, size: tuple[int, int], aspect: float,
+def vertical(frames: list[Frame], cut: Cut, size: tuple[int, int], aspect: float,
              fps: int, src: str = "0:v", out: str = "v") -> str:
-    """Filter graph: [src] (the cut, wide, `aspect` = width / height) -> [out] vertical at `size`, `fps`."""
+    """Filter graph: [src] (start..end of the source, wide, `aspect` = width / height) -> [out] the kept parts,
+    joined, vertical at `size`, `fps`."""
     w, h = size
-    ps = parts(frames, start, end)
-    head = f"[{src}]fps={fps},setsar=1"
-    fit = [(p.at, ps[i + 1].at if i + 1 < len(ps) else end - start) for i, p in enumerate(ps)
+    ps = parts(frames, cut)
+    keep = cut.select()
+    head = f"[{src}]fps={fps}" + (f",select='{keep}',setpts=N/{fps}/TB" if keep else "") + ",setsar=1"
+    fit = [(p.at, ps[i + 1].at if i + 1 < len(ps) else cut.length) for i, p in enumerate(ps)
            if p.mode == FrameMode.FIT]
     if not fit:
         return f"{head},{_crop(ps, w, h, aspect, fps)}[{out}]"

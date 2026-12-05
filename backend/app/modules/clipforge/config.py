@@ -12,9 +12,9 @@ from app.core.errors import InvalidInputError
 SHORT_MIN_SECONDS, SHORT_MAX_SECONDS = 5, 180  # a YouTube Short: up to 3 minutes (compilation scenes can be short)
 
 
-def check_length(start: float, end: float) -> None:
+def check_length(seconds: float) -> None:
     """A cut the human made must be a valid Short."""
-    if not SHORT_MIN_SECONDS <= end - start <= SHORT_MAX_SECONDS:
+    if not SHORT_MIN_SECONDS <= seconds <= SHORT_MAX_SECONDS:
         raise InvalidInputError(f"A clip is {SHORT_MIN_SECONDS} seconds to {SHORT_MAX_SECONDS // 60} minutes")
 
 

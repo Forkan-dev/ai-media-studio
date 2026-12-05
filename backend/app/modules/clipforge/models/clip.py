@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.models import Base
 from app.core.pipeline import PipelineMixin
 from app.modules.clipforge.models.clip_frame import ClipFrame
+from app.modules.clipforge.models.clip_removal import ClipRemoval
 
 
 class Voices(StrEnum):
@@ -35,3 +36,5 @@ class Clip(PipelineMixin, Base):
     game_volume: Mapped[float] = mapped_column(Float, default=1.0)  # 0-1.5 under the commentary
     frames: Mapped[list[ClipFrame]] = relationship(order_by=ClipFrame.at, cascade="all, delete-orphan",
                                                    lazy="selectin", passive_deletes=True)
+    removals: Mapped[list[ClipRemoval]] = relationship(order_by=ClipRemoval.start, cascade="all, delete-orphan",
+                                                       lazy="selectin", passive_deletes=True)

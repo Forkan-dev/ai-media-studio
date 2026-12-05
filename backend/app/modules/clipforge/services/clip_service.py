@@ -9,13 +9,13 @@ from app.core.media import media_url
 from app.core.pipeline import PipelineService, PipelineStatus, Stage
 from app.core.progress import Report
 from app.modules.clipforge.config import ClipForgeConfig, Commentator, check_length
-from app.modules.clipforge.models import Clip, ClipFrame, Source, Voices
+from app.modules.clipforge.models import Clip, ClipFrame, ClipRemoval, Source, Voices
 from app.modules.clipforge.pipeline import analyze, commentary, rank, separate
+from app.modules.clipforge.pipeline.cut import MIN_REMOVAL, Cut, Removal
 from app.modules.clipforge.pipeline.final import FINAL
 from app.modules.clipforge.pipeline.framing import Frame
 from app.modules.clipforge.repositories import ClipRepository, SourceRepository
 from app.modules.clipforge.services.clip_stages import PREVIEW, RETITLE, WIDE, ClipContext, clip_stages
-
 
 
 class ClipService(PipelineService[Clip, ClipContext]):
@@ -121,9 +121,25 @@ class ClipService(PipelineService[Clip, ClipContext]):
         duration = self._source(clip).duration
         if any(t > duration for t in times):
             raise InvalidInputError(f"A frame starts after the end of the video ({duration:.0f} s)")
-        self._clips.replace_frames(clip.id, [ClipFrame(**{**f.model_dump(), "at": t}, clip_id=clip.id)
+        self._clips.replace(ClipFrame, clip.id, [ClipFrame(**{**f.model_dump(), "at": t}, clip_id=clip.id)
                                              for f, t in zip(frames, times)])
         return self.queue_action(clip_id, "cut", {"type": "reframe"})
+
+    def set_removals(self, clip_id: int, removals: list[Removal]) -> Clip:
+        """Cut gate: the parts cut out of the middle (replaces the ones it has; [] = none); the parts around each
+        are joined and the preview is made again (queued)."""
+        clip = self._at_gate(clip_id, "cut")
+        spans = [Removal(start=round(r.start, 2), end=round(r.end, 2)) for r in removals]
+        for r in spans:
+            if r.end - r.start < MIN_REMOVAL:
+                raise InvalidInputError(f"A removed part is at least {MIN_REMOVAL} s")
+            if not clip.start <= r.start < r.end <= clip.end:
+                raise InvalidInputError("A removed part must be inside the cut")
+        cut = Cut.of(clip.start, clip.end, spans)
+        check_length(cut.length)
+        self._clips.replace(ClipRemoval, clip.id, [ClipRemoval(clip_id=clip.id, start=a, end=b)
+                                                   for a, b in cut.removed])
+        return self.queue_action(clip_id, "cut", {"type": "trim"})
 
     def retitle(self, clip_id: int) -> Clip:
         """Cut gate: the AI watches the cut as it is now and writes a new title (queued)."""
@@ -156,7 +172,8 @@ class ClipService(PipelineService[Clip, ClipContext]):
         duration = self._source(clip).duration
         if not 0 <= start < end <= duration:
             raise InvalidInputError(f"The cut must be inside the video (0 to {duration:.0f} s)")
-        check_length(start, end)
+        removals = [Removal.model_validate(r, from_attributes=True) for r in clip.removals]
+        check_length(Cut.of(start, end, removals).length)  # removed parts outside the new cut no longer count
 
     def _at_gate(self, clip_id: int, stage: str) -> Clip:
         clip = self.check_can_approve(clip_id)

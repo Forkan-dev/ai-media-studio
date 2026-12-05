@@ -13,7 +13,8 @@ import FailedPanel from '@/components/pipeline/FailedPanel.vue'
 import GateActions from '@/components/pipeline/GateActions.vue'
 import ProgressLog from '@/components/pipeline/ProgressLog.vue'
 import StepBar from '@/components/pipeline/StepBar.vue'
-import { api, type ClipPage, type Frame, type Voices } from '@/api'
+import { api, type ClipPage, type Frame, type Removal, type Voices } from '@/api'
+import { kept, merged, total } from '@/cut'
 import { isWorking, usePolledPage } from '@/composables/usePolledPage'
 import { clock } from '@/format'
 
@@ -24,6 +25,11 @@ const { page, error, load } = usePolledPage<ClipPage>(
   (p) => isWorking(p.clip.status),
 )
 const clip = computed(() => page.value?.clip)
+/** the Short's length: the cut without its removed parts */
+const seconds = computed(() => {
+  const c = clip.value
+  return c ? total(kept(merged(c.removals, c.start, c.end), c.start, c.end)) : 0
+})
 
 /** A past step being viewed (null = the current one). */
 const viewing = ref<string | null>(null)
@@ -58,11 +64,16 @@ const reopen = (stage: string) =>
     viewing.value = null
   })
 const saveTitle = (title: string) => act(() => api.put(`${base.value}/cut`, { title }))
-const saveCut = (start: number, end: number) => act(() => api.put(`${base.value}/cut`, { start, end }))
+const saveCut = (start: number, end: number) =>
+  act(() => api.put(`${base.value}/cut`, { start, end }))
 const saveFrames = (frames: Frame[]) => act(() => api.put(`${base.value}/frames`, { frames }))
+const saveRemovals = (removals: Removal[]) =>
+  act(() => api.put(`${base.value}/removals`, { removals }))
 const retitle = () => act(() => api.post(`${base.value}/title`))
-const mix = (voices: Voices, game_volume: number) => act(() => api.put(`${base.value}/mix`, { voices, game_volume }))
-const rerecord = (line: number, text: string) => act(() => api.post(`${base.value}/lines/${line}`, { text }))
+const mix = (voices: Voices, game_volume: number) =>
+  act(() => api.put(`${base.value}/mix`, { voices, game_volume }))
+const rerecord = (line: number, text: string) =>
+  act(() => api.post(`${base.value}/lines/${line}`, { text }))
 
 const redoLabels: Record<string, string> = {
   cut: 'Cut again',
@@ -93,7 +104,7 @@ async function copyTitle() {
         <div class="min-w-0">
           <h2 class="truncate text-lg font-semibold tracking-tight">{{ clip.title }}</h2>
           <p class="truncate text-xs text-muted">
-            {{ page.source.title }} · {{ clock(clip.start) }} · {{ Math.round(clip.end - clip.start) }}s
+            {{ page.source.title }} · {{ clock(clip.start) }} · {{ Math.round(seconds) }}s
           </p>
         </div>
       </div>
@@ -124,7 +135,10 @@ async function copyTitle() {
     />
 
     <!-- finished: the Short -->
-    <div v-else-if="!past && clip.status === 'done'" class="grid items-start gap-5 lg:grid-cols-[auto_minmax(0,1fr)]">
+    <div
+      v-else-if="!past && clip.status === 'done'"
+      class="grid items-start gap-5 lg:grid-cols-[auto_minmax(0,1fr)]"
+    >
       <BaseCard>
         <video v-if="page.video" :src="page.video" controls class="h-[36rem] rounded-lg bg-black" />
         <a
@@ -138,7 +152,9 @@ async function copyTitle() {
       </BaseCard>
       <BaseCard title="Title">
         <template #actions>
-          <BaseButton variant="ghost" @click="copyTitle">{{ copied ? 'Copied' : 'Copy' }}</BaseButton>
+          <BaseButton variant="ghost" @click="copyTitle">{{
+            copied ? 'Copied' : 'Copy'
+          }}</BaseButton>
         </template>
         <p class="text-sm">{{ clip.title }}</p>
       </BaseCard>
@@ -151,11 +167,16 @@ async function copyTitle() {
         class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface py-2 pr-2 pl-4"
       >
         <p class="text-sm text-muted">
-          <span class="text-fg capitalize">{{ viewing }}</span> · reopening it makes the steps after it again
+          <span class="text-fg capitalize">{{ viewing }}</span> · reopening it makes the steps after
+          it again
         </p>
         <div class="flex gap-2">
           <BaseButton variant="ghost" @click="viewing = null">Back</BaseButton>
-          <BaseButton :disabled="isWorking(clip.status) || !!clip.action" :loading="acting" @click="reopen(viewing!)">
+          <BaseButton
+            :disabled="isWorking(clip.status) || !!clip.action"
+            :loading="acting"
+            @click="reopen(viewing!)"
+          >
             <RotateCcw class="size-4" />Reopen
           </BaseButton>
         </div>
@@ -174,6 +195,7 @@ async function copyTitle() {
         @cut="saveCut"
         @retitle="retitle"
         @frames="saveFrames"
+        @removals="saveRemovals"
       />
       <AudioGate
         v-else-if="shown === 'audio'"
