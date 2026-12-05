@@ -6,6 +6,23 @@ You create a brand once — its niche, language, voice, visual style, recurring 
 
 > Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASKS.md](TASKS.md) (progress tracker) · [SCRIPT_FLOW.md](SCRIPT_FLOW.md) (how a script is made)
 
+## Run it
+
+```bash
+make dev        # API (:8001) + BFF (:8000) + UI (:5173); Ctrl+C stops all
+```
+
+Then open http://localhost:5173. The worker starts by itself when there is work.
+
+| Command | What it does |
+|---|---|
+| `make api` / `make bff` / `make web` | one service only (`uv run dev` / `npm run dev` inside its folder) |
+| `make comfy` | ComfyUI on :8188, needed for Studio images only |
+| `make migrate` | apply database migrations |
+| `make test` | backend tests |
+
+Python projects (`backend/`, `bff/`) are managed with [uv](https://docs.astral.sh/uv/): `uv run` uses each project's own `.venv` automatically.
+
 ---
 
 ## What the system does
