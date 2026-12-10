@@ -4,6 +4,7 @@ import type { Removal } from '@/api'
 
 export const MIN_REMOVAL = 0.3 // seconds: a shorter removed part is a slip of the mouse
 export const MIN_SECONDS = 5 // a Short's shortest length
+export const MAX_SECONDS = 180 // YouTube Shorts: up to 3 minutes
 
 type Span = [number, number]
 

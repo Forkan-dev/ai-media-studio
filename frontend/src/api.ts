@@ -196,6 +196,7 @@ export interface ClipPage {
   stages: StageInfo[]
   source: { id: number; title: string; duration: number }
   what_happens: string
+  source_video: string | null // the whole source video, to pick where the cut starts and ends
   preview: string | null // the cut, vertical, original sound
   wide: string | null // the cut as it is (wide, silent): the frame editor draws on it
   audio: string | null // the mix the commentary goes on

@@ -14,6 +14,7 @@ from app.modules.clipforge.pipeline import analyze, commentary, rank, separate
 from app.modules.clipforge.pipeline.cut import MIN_REMOVAL, Cut, Removal
 from app.modules.clipforge.pipeline.final import FINAL
 from app.modules.clipforge.pipeline.framing import Frame
+from app.modules.clipforge.pipeline.source import video_file
 from app.modules.clipforge.repositories import ClipRepository, SourceRepository
 from app.modules.clipforge.services.clip_stages import PREVIEW, RETITLE, WIDE, ClipContext, clip_stages
 
@@ -83,10 +84,15 @@ class ClipService(PipelineService[Clip, ClipContext]):
         a = analyze.load(folder)
         source = self._source(clip)
         lines = commentary.load(folder)
+        try:
+            source_video = media_url(video_file(Path(source.folder)))
+        except FileNotFoundError:  # the video was moved or removed: the rest still works
+            source_video = None
         return {
             "stages": [{"name": s.name, "gate": s.gate} for s in self.stages(clip)],
             "source": {"id": source.id, "title": source.title, "duration": source.duration},
             "what_happens": a.what_happens if a else "",
+            "source_video": source_video,
             "preview": media_url(folder / PREVIEW),
             "wide": media_url(folder / WIDE),
             "audio": media_url(folder / separate.BED),

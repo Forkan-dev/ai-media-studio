@@ -3,10 +3,8 @@
 import { computed } from 'vue'
 import { Crosshair, Minus, Plus } from 'lucide-vue-next'
 import type { Removal } from '@/api'
-import { kept, merged, MIN_SECONDS, total } from '@/cut'
+import { kept, merged, MAX_SECONDS, MIN_SECONDS, total } from '@/cut'
 import { clock } from '@/format'
-
-const MAX_SECONDS = 180 // YouTube Shorts: up to 3 minutes
 
 const props = withDefaults(
   defineProps<{

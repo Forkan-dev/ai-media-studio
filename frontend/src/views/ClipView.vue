@@ -187,6 +187,8 @@ async function copyTitle() {
         :clip="clip"
         :preview="page.preview"
         :wide="page.wide"
+        :source-video="page.source_video"
+        :source-title="page.source.title"
         :what-happens="page.what_happens"
         :duration="page.source.duration"
         :pending="pending"
