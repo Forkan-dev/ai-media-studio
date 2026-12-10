@@ -15,8 +15,9 @@ const props = withDefaults(
     duration: number
     removals?: Removal[]
     now: () => number
+    disabled?: boolean
   }>(),
-  { removals: () => [] },
+  { removals: () => [], disabled: false },
 )
 const emit = defineEmits<{ change: [start: number, end: number] }>()
 
@@ -35,7 +36,7 @@ function valid(start: number, end: number): [number, number] | null {
 const startTo = (t: number) => valid(t, props.end)
 const endTo = (t: number) => valid(props.start, t)
 function apply(cut: [number, number] | null) {
-  if (cut) emit('change', ...cut)
+  if (cut && !props.disabled) emit('change', ...cut)
 }
 
 const edges = computed(() => [
@@ -53,7 +54,7 @@ const edges = computed(() => [
           v-for="step in [-5, -1]"
           :key="step"
           class="nudge"
-          :disabled="!e.to(e.value + step)"
+          :disabled="disabled || !e.to(e.value + step)"
           :title="`${step} s`"
           @click="apply(e.to(e.value + step))"
         >
@@ -64,7 +65,7 @@ const edges = computed(() => [
           v-for="step in [1, 5]"
           :key="step"
           class="nudge"
-          :disabled="!e.to(e.value + step)"
+          :disabled="disabled || !e.to(e.value + step)"
           :title="`+${step} s`"
           @click="apply(e.to(e.value + step))"
         >
@@ -73,7 +74,7 @@ const edges = computed(() => [
       </div>
       <button
         class="nudge ml-auto gap-1.5 rounded-lg px-2.5"
-        :disabled="!e.to(now())"
+        :disabled="disabled || !e.to(now())"
         title="Set to the player's position"
         @click="apply(e.to(now()))"
       >

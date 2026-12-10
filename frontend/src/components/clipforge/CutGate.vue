@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Cut gate: watch the cut; change the title (or ✨ the AI watches the cut and titles it again);
  *  move start / end, also beyond the AI's cut; remove parts from the middle (the preview is made again). */
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { Sparkles } from 'lucide-vue-next'
 import BaseCard from '@/components/BaseCard.vue'
 import CutEditor from '@/components/clipforge/CutEditor.vue'
@@ -22,6 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   title: [title: string]
   cut: [start: number, end: number]
+  dirty: [dirty: boolean]
   retitle: []
   frames: [frames: Frame[]]
   removals: [removals: Removal[]]
@@ -52,16 +53,53 @@ function saveTitle() {
 
 /** the cut shown at once; saved (and the preview made again) after the nudging stops */
 const cut = ref({ start: props.clip.start, end: props.clip.end })
+const dirty = ref(false) // a cut change is waiting to be saved
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function markDirty(value: boolean) {
+  if (dirty.value === value) return
+  dirty.value = value
+  emit('dirty', value)
+}
+
+/** Send the draft cut. Held while a previous recut / trim / reframe is still running. */
+function flush() {
+  clearTimeout(timer)
+  if (!dirty.value || props.pending) return
+  markDirty(false)
+  emit('cut', cut.value.start, cut.value.end)
+}
+
+function changeCut(start: number, end: number) {
+  if (props.pending) return // a change is already being made; the editor is disabled then
+  cut.value = { start, end }
+  markDirty(true)
+  clearTimeout(timer)
+  timer = setTimeout(flush, 700)
+}
+
+// the server's cut is the truth once nothing is waiting to be saved
 watch(
   () => [props.clip.start, props.clip.end],
-  ([start, end]) => (cut.value = { start: start!, end: end! }),
+  ([start, end]) => {
+    if (!dirty.value) cut.value = { start: start!, end: end! }
+    else if (start === cut.value.start && end === cut.value.end) markDirty(false) // saved
+  },
 )
-let timer: ReturnType<typeof setTimeout> | undefined
-function changeCut(start: number, end: number) {
-  cut.value = { start, end }
+// a change made just as a recut started: save it when that one finishes
+watch(
+  () => props.pending,
+  (pending) => {
+    if (!pending && dirty.value) {
+      clearTimeout(timer)
+      timer = setTimeout(flush, 200)
+    }
+  },
+)
+onUnmounted(() => {
   clearTimeout(timer)
-  timer = setTimeout(() => emit('cut', start, end), 700)
-}
+  if (dirty.value) emit('dirty', false) // leaving the step drops an unsaved nudge
+})
 </script>
 
 <template>
@@ -135,6 +173,7 @@ function changeCut(start: number, end: number) {
           :duration="duration"
           :removals="clip.removals"
           :now="now"
+          :disabled="working"
           @change="changeCut"
         />
       </BaseCard>

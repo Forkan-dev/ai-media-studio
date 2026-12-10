@@ -39,9 +39,9 @@ const past = computed(() => viewing.value !== null)
 const atGate = computed(() => clip.value?.status === 'waiting' || !!clip.value?.action)
 const pending = computed(() => clip.value?.action?.type ?? null)
 const flags = computed(() => (clip.value ? (clip.value.flags[clip.value.stage] ?? []) : []))
-const busy = computed(() => acting.value || !!clip.value?.action)
-
 const acting = ref(false)
+const cutDirty = ref(false) // a cut nudge not saved yet: do not approve before it is
+const busy = computed(() => acting.value || !!clip.value?.action || cutDirty.value)
 const actionError = ref('')
 async function act(fn: () => Promise<unknown>) {
   acting.value = true
@@ -193,6 +193,7 @@ async function copyTitle() {
         :readonly="past"
         @title="saveTitle"
         @cut="saveCut"
+        @dirty="cutDirty = $event"
         @retitle="retitle"
         @frames="saveFrames"
         @removals="saveRemovals"
