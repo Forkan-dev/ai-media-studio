@@ -8,7 +8,7 @@ from app.core.errors import InvalidInputError, InvalidStateError
 from app.core.media import media_url
 from app.core.pipeline import PipelineService, PipelineStatus, Stage
 from app.core.progress import Report
-from app.modules.clipforge.config import ClipForgeConfig, Commentator, check_length
+from app.modules.clipforge.config import ClipForgeConfig, Commentator, check_min_length, check_short_length
 from app.modules.clipforge.models import Clip, ClipFrame, ClipRemoval, Source, Voices
 from app.modules.clipforge.pipeline import analyze, commentary, rank, separate
 from app.modules.clipforge.pipeline.cut import MIN_REMOVAL, Cut, Removal
@@ -142,7 +142,7 @@ class ClipService(PipelineService[Clip, ClipContext]):
             if not clip.start <= r.start < r.end <= clip.end:
                 raise InvalidInputError("A removed part must be inside the cut")
         cut = Cut.of(clip.start, clip.end, spans)
-        check_length(cut.length)
+        check_min_length(cut.length)
         self._clips.replace(ClipRemoval, clip.id, [ClipRemoval(clip_id=clip.id, start=a, end=b)
                                                    for a, b in cut.removed])
         return self.queue_action(clip_id, "cut", {"type": "trim"})
@@ -151,6 +151,15 @@ class ClipService(PipelineService[Clip, ClipContext]):
         """Cut gate: the AI watches the cut as it is now and writes a new title (queued)."""
         self._at_gate(clip_id, "cut")
         return self.queue_action(clip_id, "cut", {"type": "retitle"})
+
+    def advance(self, clip_id: int, auto: bool = False) -> Clip:
+        """Approve the cut gate only when the Short fits: the cut itself may run long while parts are
+        removed from it, but what goes on is 3 minutes at most, however it was cut and trimmed."""
+        clip = self.get(clip_id)
+        if clip.stage == "cut" and clip.status == PipelineStatus.WAITING:
+            removals = [Removal.model_validate(r, from_attributes=True) for r in clip.removals]
+            check_short_length(Cut.of(clip.start, clip.end, removals).length)
+        return super().advance(clip_id, auto)
 
     def set_mix(self, clip_id: int, voices: Voices, game_volume: float) -> Clip:
         """Audio gate: what happens to the voices, and the game volume; the mix is made again (queued)."""
@@ -179,7 +188,7 @@ class ClipService(PipelineService[Clip, ClipContext]):
         if not 0 <= start < end <= duration:
             raise InvalidInputError(f"The cut must be inside the video (0 to {duration:.0f} s)")
         removals = [Removal.model_validate(r, from_attributes=True) for r in clip.removals]
-        check_length(Cut.of(start, end, removals).length)  # removed parts outside the new cut no longer count
+        check_min_length(Cut.of(start, end, removals).length)  # removed parts outside the new cut no longer count
 
     def _at_gate(self, clip_id: int, stage: str) -> Clip:
         clip = self.check_can_approve(clip_id)

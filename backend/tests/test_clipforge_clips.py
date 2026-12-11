@@ -73,13 +73,26 @@ def test_cut_gate_edits(clips, source):
     assert (clip.end, clip.action, clip.status) == (150, {"type": "recut"}, PipelineStatus.QUEUED)
 
     clip = at(clips, clip, "cut")
-    for start, end in [(0, 3), (0, 200), (3590, 3700)]:  # too short, too long, past the video's end
+    for start, end in [(0, 3), (3590, 3700)]:  # too short, past the video's end
         with pytest.raises(InvalidInputError):
             clips.edit_cut(clip.id, None, start, end)
     with pytest.raises(InvalidInputError):
         clips.edit_cut(clip.id, "   ", None, None)
     with pytest.raises(InvalidStateError):
         clips.set_mix(clip.id, Voices.QUIET, 1)  # not at the audio gate
+
+
+def test_a_long_cut_is_allowed_but_must_be_trimmed_before_it_is_approved(clips, source):
+    clip = at(clips, clips.create_for(source)[0], "cut")
+    clip = clips.edit_cut(clip.id, None, 0, 200)  # 3 min 20 s: fine while parts are still to be removed
+    assert (clip.end, clip.action) == (200, {"type": "recut"})
+
+    with pytest.raises(InvalidInputError):  # too long to send on
+        clips.advance(at(clips, clip, "cut").id)
+    clip = at(clips, clip, "cut")
+    clip = clips.set_removals(clip.id, [Removal(start=0, end=21)])  # 179 s left
+    assert clip.status == PipelineStatus.QUEUED
+    assert clips.advance(at(clips, clip, "cut").id).stage == "audio"  # a Short now
 
 
 def test_mix_and_retitle_are_queued(clips, source):

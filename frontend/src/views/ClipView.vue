@@ -14,7 +14,7 @@ import GateActions from '@/components/pipeline/GateActions.vue'
 import ProgressLog from '@/components/pipeline/ProgressLog.vue'
 import StepBar from '@/components/pipeline/StepBar.vue'
 import { api, type ClipPage, type Frame, type Removal, type Voices } from '@/api'
-import { kept, merged, total } from '@/cut'
+import { kept, MAX_SECONDS, merged, total } from '@/cut'
 import { isWorking, usePolledPage } from '@/composables/usePolledPage'
 import { clock } from '@/format'
 
@@ -30,6 +30,8 @@ const seconds = computed(() => {
   const c = clip.value
   return c ? total(kept(merged(c.removals, c.start, c.end), c.start, c.end)) : 0
 })
+/** the cut may run long while parts are removed; what goes on is 3 minutes at most */
+const tooLong = computed(() => seconds.value > MAX_SECONDS)
 
 /** A past step being viewed (null = the current one). */
 const viewing = ref<string | null>(null)
@@ -220,9 +222,21 @@ async function copyTitle() {
       </BaseCard>
       <p v-else class="py-16 text-center text-sm text-muted">No result to show for this step</p>
 
+      <p
+        v-if="!past && shown === 'cut' && tooLong"
+        class="mt-4 flex items-start gap-2 rounded-lg border border-warn/25 bg-warn/10 px-3 py-2 text-sm text-warn"
+      >
+        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
+        <span>
+          The Short is {{ clock(seconds) }}. Remove parts in the Cut card to make it 3 min or less
+          before approving.
+        </span>
+      </p>
+
       <GateActions
         v-if="!past"
         :busy="busy"
+        :blocked="shown === 'cut' && tooLong"
         :notes="clip.stage === 'commentary' ? '' : null"
         :redo-label="redoLabels[clip.stage] ?? 'Redo'"
         @redo="redo"

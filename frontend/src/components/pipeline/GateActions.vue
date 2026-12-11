@@ -12,8 +12,9 @@ const props = withDefaults(
     redoLabel?: string
     notes?: string | null // null = this step takes no instructions; a string = suggested instructions
     runToEnd?: boolean // offer "Run to end" (not for the last step)
+    blocked?: boolean // approve is not available yet (e.g. the Short is still too long)
   }>(),
-  { runToEnd: true, notes: null, redoLabel: 'Redo' },
+  { runToEnd: true, notes: null, redoLabel: 'Redo', blocked: false },
 )
 const emit = defineEmits<{ redo: [notes: string]; approve: [auto: boolean] }>()
 
@@ -40,13 +41,13 @@ function send() {
       <BaseButton
         v-if="runToEnd"
         variant="ghost"
-        :disabled="busy"
+        :disabled="busy || blocked"
         title="Approve and finish without stopping"
         @click="emit('approve', true)"
       >
         <FastForward class="size-4" />Run to end
       </BaseButton>
-      <BaseButton :loading="busy" @click="emit('approve', false)">
+      <BaseButton :loading="busy" :disabled="blocked" @click="emit('approve', false)">
         <Check class="size-4" />Approve
       </BaseButton>
     </div>

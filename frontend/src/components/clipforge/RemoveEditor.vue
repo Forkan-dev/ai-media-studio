@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { ArrowLeftToLine, ArrowRightToLine, Scissors, X } from 'lucide-vue-next'
 import type { Removal } from '@/api'
-import { kept, merged, MIN_REMOVAL, MIN_SECONDS, total } from '@/cut'
+import { kept, merged, MAX_SECONDS, MIN_REMOVAL, MIN_SECONDS, total } from '@/cut'
 import { clock } from '@/format'
 
 const props = defineProps<{
@@ -186,9 +186,17 @@ const rel = (t: number) => clock(t - props.start)
       </li>
     </ul>
 
-    <p class="text-right text-xs text-muted">
-      Short <span class="text-fg tabular-nums">{{ Math.round(keptSeconds) }}s</span>
-      <template v-if="removed.length"> · {{ Math.round(length - keptSeconds) }}s removed</template>
+    <p class="flex flex-wrap items-center justify-end gap-x-3 text-right text-xs text-muted">
+      <span>
+        Short
+        <span class="tabular-nums" :class="keptSeconds > MAX_SECONDS ? 'text-warn' : 'text-fg'">{{
+          clock(keptSeconds)
+        }}</span>
+        <template v-if="removed.length"> · {{ clock(length - keptSeconds) }} removed</template>
+      </span>
+      <span v-if="keptSeconds > MAX_SECONDS" class="text-warn">
+        remove {{ clock(keptSeconds - MAX_SECONDS) }} more to fit 3 min
+      </span>
     </p>
   </div>
 </template>

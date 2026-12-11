@@ -15,8 +15,9 @@ const props = withDefaults(
     removals?: Removal[]
     now: () => number
     disabled?: boolean
+    allowLong?: boolean // the cut may run past 3 minutes: parts are removed from it later
   }>(),
-  { removals: () => [], disabled: false },
+  { removals: () => [], disabled: false, allowLong: false },
 )
 const emit = defineEmits<{ change: [start: number, end: number] }>()
 
@@ -25,12 +26,14 @@ const shortLength = (start: number, end: number) =>
   total(kept(merged(props.removals, start, end), start, end))
 const length = computed(() => shortLength(props.start, props.end))
 
-/** The cut if it stays valid (inside the video, 5 s to 3 min), else null. */
+/** The cut if it stays valid (inside the video, 5 s up), else null; the 3 min Short limit applies once
+ *  parts are removed (unless the cut itself is the Short). */
 function valid(start: number, end: number): [number, number] | null {
   start = Math.max(0, Math.round(start * 10) / 10)
   end = Math.min(props.duration || Infinity, Math.round(end * 10) / 10)
   const len = shortLength(start, end)
-  return len >= MIN_SECONDS && len <= MAX_SECONDS ? [start, end] : null
+  if (len < MIN_SECONDS) return null
+  return props.allowLong || len <= MAX_SECONDS ? [start, end] : null
 }
 const startTo = (t: number) => valid(t, props.end)
 const endTo = (t: number) => valid(props.start, t)
@@ -173,8 +176,11 @@ function bump(edge: Edge, by: number) {
     </div>
     <p class="flex flex-wrap justify-between gap-x-3 text-xs text-muted">
       <span>Click a time to type it (m:ss) · ↑↓ 1s</span>
-      <span>
-        Length <span class="tabular-nums text-fg">{{ Math.round(length) }}s</span> · 5s to 3 min
+      <span v-if="length > MAX_SECONDS" class="text-warn">
+        Short <span class="tabular-nums">{{ clock(length) }}</span> · remove parts to fit 3 min
+      </span>
+      <span v-else>
+        Short <span class="tabular-nums text-fg">{{ clock(length) }}</span> · 5s to 3 min
       </span>
     </p>
   </div>

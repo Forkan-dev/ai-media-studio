@@ -33,12 +33,12 @@ const shortLength = (start: number, end: number) =>
 const cutSeconds = computed(() => shortLength(props.start, props.end))
 const removed = computed(() => merged(props.removals, props.start, props.end))
 
-/** The cut if it stays valid (inside the video, 5 s to 3 min), else null. */
+/** The cut if it stays valid (inside the video, 5 s up), else null; a longer cut is fine while parts are
+ *  removed from it, and the 3 min Short limit is checked before approving. */
 function valid(start: number, end: number): [number, number] | null {
   start = Math.max(0, round(start))
   end = Math.min(props.duration || Infinity, round(end))
-  const len = shortLength(start, end)
-  return end > start && len >= MIN_SECONDS && len <= MAX_SECONDS ? [start, end] : null
+  return end > start && shortLength(start, end) >= MIN_SECONDS ? [start, end] : null
 }
 
 // ---------- the player ----------
@@ -150,9 +150,19 @@ function setHere(which: 'start' | 'end') {
       <div class="flex items-center gap-3">
         <span class="hidden max-w-48 truncate text-xs text-muted md:inline">{{ source }}</span>
         <span
-          class="rounded-full bg-accent/10 px-2.5 py-1 text-[11px] font-medium tabular-nums text-accent ring-1 ring-accent/20"
+          class="rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums ring-1"
+          :class="
+            cutSeconds > MAX_SECONDS
+              ? 'bg-warn/10 text-warn ring-warn/25'
+              : 'bg-accent/10 text-accent ring-accent/20'
+          "
+          :title="
+            cutSeconds > MAX_SECONDS
+              ? 'Remove parts to make the Short 3 minutes or less'
+              : undefined
+          "
         >
-          {{ clock(start) }} – {{ clock(end) }} · {{ Math.round(cutSeconds) }}s
+          {{ clock(start) }} – {{ clock(end) }} · {{ clock(cutSeconds) }}
         </span>
       </div>
     </template>
@@ -185,11 +195,11 @@ function setHere(which: 'start' | 'end') {
           class="tool gap-1.5 px-2.5"
           :class="cutPlaying ? 'bg-accent text-bg hover:text-bg' : 'bg-accent/10 text-accent'"
           :disabled="!video"
-          title="Watch just the cut"
+          title="Play the whole range as it is in the source"
           @click="playCut"
         >
           <Pause v-if="cutPlaying" class="size-3.5" /><Play v-else class="size-3.5" />
-          {{ cutPlaying ? 'Pause' : 'Play cut' }}
+          {{ cutPlaying ? 'Pause' : 'Play range' }}
         </button>
         <button
           class="tool gap-1.5 px-2.5"

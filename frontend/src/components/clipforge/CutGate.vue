@@ -261,6 +261,7 @@ watch(tool, (t) => {
                 :removals="clip.removals"
                 :now="now"
                 :disabled="working"
+                allow-long
                 @change="changeCut"
               />
 

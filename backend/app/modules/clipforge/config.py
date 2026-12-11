@@ -13,9 +13,30 @@ SHORT_MIN_SECONDS, SHORT_MAX_SECONDS = 5, 180  # a YouTube Short: up to 3 minute
 
 
 def check_length(seconds: float) -> None:
-    """A cut the human made must be a valid Short."""
+    """A moment picked at the source gate must be a valid Short."""
     if not SHORT_MIN_SECONDS <= seconds <= SHORT_MAX_SECONDS:
         raise InvalidInputError(f"A clip is {SHORT_MIN_SECONDS} seconds to {SHORT_MAX_SECONDS // 60} minutes")
+
+
+def check_min_length(seconds: float) -> None:
+    """A cut being edited may run long (parts are removed from it later); it must still make a Short."""
+    if seconds < SHORT_MIN_SECONDS:
+        raise InvalidInputError(f"A clip is at least {SHORT_MIN_SECONDS} seconds")
+
+
+def _clock(seconds: float) -> str:
+    """Seconds as m:ss, the way the UI shows a time."""
+    whole = int(round(seconds))
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
+def check_short_length(seconds: float) -> None:
+    """What goes on from the cut gate: a Short is at most 3 minutes, however it was cut and trimmed."""
+    if seconds > SHORT_MAX_SECONDS:
+        raise InvalidInputError(
+            f"The Short is {_clock(seconds)} — remove parts to make it {SHORT_MAX_SECONDS // 60}:00 or less")
+    if seconds < SHORT_MIN_SECONDS:
+        raise InvalidInputError(f"The Short is under {SHORT_MIN_SECONDS} seconds")
 
 
 DEFAULT_PERSONA = (
