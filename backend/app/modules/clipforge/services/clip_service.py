@@ -8,7 +8,13 @@ from app.core.errors import InvalidInputError, InvalidStateError
 from app.core.media import media_url
 from app.core.pipeline import PipelineService, PipelineStatus, Stage
 from app.core.progress import Report
-from app.modules.clipforge.config import ClipForgeConfig, Commentator, check_min_length, check_short_length
+from app.modules.clipforge.config import (
+    ClipForgeConfig,
+    Commentator,
+    check_commentary_lines,
+    check_min_length,
+    check_short_length,
+)
 from app.modules.clipforge.models import Clip, ClipFrame, ClipRemoval, Source, Voices
 from app.modules.clipforge.pipeline import analyze, commentary, rank, separate
 from app.modules.clipforge.pipeline.cut import MIN_REMOVAL, Cut, Removal
@@ -168,12 +174,29 @@ class ClipService(PipelineService[Clip, ClipContext]):
         self._clips.save(clip)
         return self.queue_action(clip_id, "audio", {"type": "remix"})
 
-    def rerecord(self, clip_id: int, line: int, text: str) -> Clip:
+    def rerecord(self, clip_id: int, line: int, text: str, emotion: str | None = None) -> Clip:
         """Commentary gate: one line again, with the same or edited words (queued)."""
         clip = self._at_gate(clip_id, "commentary")
         if not 0 <= line < len(commentary.load(Path(clip.folder))):
             raise InvalidInputError(f"No line {line}")
-        return self.queue_action(clip_id, "commentary", {"type": "rerecord", "line": line, "text": text})
+        action = {"type": "rerecord", "line": line, "text": text}
+        if emotion is not None:
+            try:
+                action["emotion"] = commentary.Emotion(emotion).value
+            except ValueError:
+                raise InvalidInputError(f"Unknown emotion '{emotion}'")
+        return self.queue_action(clip_id, "commentary", action)
+
+    def redo(self, clip_id: int, notes: str = "", lines: int | None = None) -> Clip:
+        """Commentary gate: write all the lines again, optionally with a new line count (queued)."""
+        clip = self.check_can_redo(clip_id)
+        if lines is not None:
+            if clip.stage != "commentary":
+                raise InvalidStateError("Only the commentary step has a line count")
+            check_commentary_lines(lines)
+            clip.commentary_lines = lines
+            self._clips.save(clip)
+        return self.prepare_redo(clip_id, notes)
 
     # ---------- helpers ----------
 

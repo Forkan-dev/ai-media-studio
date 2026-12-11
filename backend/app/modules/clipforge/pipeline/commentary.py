@@ -2,14 +2,15 @@
 frame), says in short what the viewer is about to see; then short reactions on the key moments of the gameplay.
 Each line is recorded and placed so lines never overlap. Writes commentary.json + line_NN.wav (line 0 = intro)."""
 import json
+from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from app.core.clients.llm import chat_json
 from app.core.clients.tts import synthesize
 from app.core.prompts import render
-from app.modules.clipforge.config import Commentator
+from app.modules.clipforge.config import COMMENTARY_MAX_LINES, Commentator
 from app.modules.clipforge.pipeline.analyze import Analysis, Heard, Seen, timeline
 from app.modules.clipforge.pipeline.cut import Cut
 
@@ -20,36 +21,70 @@ GAP = 0.3  # min silence between two lines
 LAST_LINE_BEFORE = 2.5  # seconds before the end
 
 
+class Emotion(StrEnum):
+    """How a line is delivered; the voice settings follow it, so every line is not the same shout."""
+    CALM = "calm"
+    SERIOUS = "serious"
+    TENSE = "tense"
+    EXCITED = "excited"
+    HYPED = "hyped"
+    SHOCKED = "shocked"
+    AMUSED = "amused"
+    DISGUSTED = "disgusted"
+
+
+# Per line, around the voice configured on the Voice page: Chatterbox exaggeration (intensity) and
+# cfg_weight (pace), plus a Kokoro speed factor (Kokoro has no emotion control of its own).
+EMOTION_TUNING: dict[Emotion, tuple[float, float, float]] = {
+    Emotion.CALM: (-0.20, 0.05, 0.94),
+    Emotion.SERIOUS: (-0.12, 0.03, 0.96),
+    Emotion.TENSE: (-0.04, 0.00, 0.98),
+    Emotion.EXCITED: (0.06, -0.03, 1.04),
+    Emotion.HYPED: (0.12, -0.06, 1.08),
+    Emotion.SHOCKED: (0.16, -0.08, 1.02),
+    Emotion.AMUSED: (0.03, -0.02, 1.05),
+    Emotion.DISGUSTED: (0.08, 0.00, 0.97),
+}
+
+
 class Line(BaseModel):
     at: float  # seconds: the intro from the start of the intro part, the others from the start of the gameplay
     text: str
+    emotion: Emotion = Emotion.EXCITED  # how it is spoken (saved, so a rerecord keeps it)
     seconds: float = 0  # length once recorded
     intro: bool = False
 
 
 class _Line(BaseModel):
     at: float
+    emotion: Emotion
     text: str = Field(min_length=2, max_length=120)
 
 
-class _Script(BaseModel):
-    intro: str = Field(min_length=3, max_length=140)
-    lines: list[_Line] = Field(min_length=1, max_length=6)
+def _script_schema(reactions: int) -> type[BaseModel]:
+    """Schema that forces exactly `reactions` lines (Ollama enforces the min/max items)."""
+    return create_model(
+        "Script",
+        intro=(str, Field(min_length=3, max_length=140)),
+        lines=(list[_Line], Field(min_length=reactions, max_length=reactions)),
+    )
 
 
-def write(a: Analysis, cut: Cut, title: str, category: str, game: str, persona: str, notes: str = "") -> list[Line]:
+def write(a: Analysis, cut: Cut, title: str, category: str, game: str, persona: str,
+          count: int = 8, notes: str = "") -> list[Line]:
     """The lines for the kept parts only, timed in seconds of the joined video."""
     length, at = cut.length, cut.to_output
     seen = [Seen(t=at(s.t), what=s.what) for s in a.seen if cut.covers(s.t)]
     heard = [Heard(text=w.text, start=at(w.start), end=at(w.end)) for w in a.heard if cut.covers(w.start)]
     cuts = [at(c) for c in a.cuts if cut.covers(c)]
+    reactions = max(1, min(count - 1, COMMENTARY_MAX_LINES - 1))  # the intro is one of the lines
     system = render(PROMPTS, "commentary", persona=persona, length=int(length), game=game, title=title,
                     category=category, what_happens=a.what_happens, payoff=round(at(a.payoff)),
-                    last=int(length - LAST_LINE_BEFORE), timeline=timeline(seen, heard, 0, cuts),
+                    last=int(length - LAST_LINE_BEFORE), timeline=timeline(seen, heard, 0, cuts), lines=reactions,
                     notes=f"Wishes from the creator: {notes}" if notes.strip() else "")
-    script = chat_json(system, "Write the voice-over now.", _Script, temperature=0.8)
-    lines = [Line(at=INTRO_AT, text=script.intro.strip(), intro=True)]
-    lines += [Line(at=max(0.0, min(l.at, length)), text=l.text.strip()) for l in script.lines]
+    script = chat_json(system, "Write the voice-over now.", _script_schema(reactions), temperature=0.8)
+    lines = [Line(at=INTRO_AT, text=script.intro.strip(), emotion=Emotion.EXCITED, intro=True)]
+    lines += [Line(at=max(0.0, min(l.at, length)), text=l.text.strip(), emotion=l.emotion) for l in script.lines]
     return lines
 
 
@@ -64,8 +99,15 @@ def path(folder: Path, i: int) -> Path:
 
 
 def record_line(line: Line, out: Path, voice: Commentator) -> Line:
-    seconds = synthesize(line.text, out, engine=voice.engine, voice=voice.voice, speed=voice.speed,
-                         voice_ref=voice.voice_ref, exaggeration=voice.exaggeration, cfg_weight=voice.cfg_weight)
+    """Record one line with its emotion: the configured voice is the base, the emotion bends it."""
+    bump, pace, rate = EMOTION_TUNING[line.emotion]
+    seconds = synthesize(
+        line.text, out, engine=voice.engine, voice=voice.voice,
+        speed=min(2.0, max(0.5, voice.speed * rate)),  # kokoro
+        voice_ref=voice.voice_ref,
+        exaggeration=min(1.0, max(0.25, voice.exaggeration + bump)),  # chatterbox: intensity
+        cfg_weight=min(1.0, max(0.0, voice.cfg_weight + pace)),  # chatterbox: pace
+    )
     return line.model_copy(update={"seconds": round(seconds, 2)})
 
 
@@ -110,10 +152,13 @@ def record(lines: list[Line], folder: Path, voice: Commentator, length: float, r
     return placed
 
 
-def rerecord(folder: Path, i: int, text: str, voice: Commentator) -> list[Line]:
-    """One line again (same or edited words); the reactions after it move if it got longer."""
+def rerecord(folder: Path, i: int, text: str, voice: Commentator, emotion: Emotion | None = None) -> list[Line]:
+    """One line again (same or edited words, optionally another emotion); the reactions after it move if it
+    got longer."""
     lines = load(folder)
     line = lines[i].model_copy(update={"text": text.strip() or lines[i].text})
+    if emotion is not None:
+        line = line.model_copy(update={"emotion": Emotion(emotion)})
     lines[i] = record_line(line, path(folder, i), voice)
     lines = reflow(lines)
     save(folder, lines)

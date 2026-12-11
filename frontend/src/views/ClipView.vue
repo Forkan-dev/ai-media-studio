@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** One clip: analyze -> cut -> audio -> commentary -> render, a gate after each (except analyze). */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { AlertTriangle, ArrowLeft, Download, RotateCcw } from 'lucide-vue-next'
 import BaseButton from '@/components/BaseButton.vue'
@@ -59,7 +59,22 @@ async function act(fn: () => Promise<unknown>) {
 }
 const base = computed(() => `/clipforge/clips/${id.value}`)
 const approve = (auto: boolean) => act(() => api.post(`${base.value}/approve?auto=${auto}`))
-const redo = (notes = '') => act(() => api.post(`${base.value}/redo`, { notes }))
+/** the commentary line count chosen in the card: used when the step is written again */
+const scriptLines = ref(8)
+watch(
+  () => clip.value?.commentary_lines,
+  (n) => {
+    if (n != null) scriptLines.value = n
+  },
+  { immediate: true },
+)
+const redo = (notes = '') =>
+  act(() =>
+    api.post(`${base.value}/redo`, {
+      notes,
+      lines: shown.value === 'commentary' ? scriptLines.value : null,
+    }),
+  )
 const reopen = (stage: string) =>
   act(async () => {
     await api.post(`${base.value}/reopen/${stage}`)
@@ -74,8 +89,8 @@ const saveRemovals = (removals: Removal[]) =>
 const retitle = () => act(() => api.post(`${base.value}/title`))
 const mix = (voices: Voices, game_volume: number) =>
   act(() => api.put(`${base.value}/mix`, { voices, game_volume }))
-const rerecord = (line: number, text: string) =>
-  act(() => api.post(`${base.value}/lines/${line}`, { text }))
+const rerecord = (line: number, text: string, emotion?: string) =>
+  act(() => api.post(`${base.value}/lines/${line}`, { text, emotion }))
 
 const redoLabels: Record<string, string> = {
   cut: 'Cut again',
@@ -83,6 +98,7 @@ const redoLabels: Record<string, string> = {
   commentary: 'Write again',
   render: 'Render again',
 }
+
 const copied = ref(false)
 async function copyTitle() {
   await navigator.clipboard.writeText(clip.value!.title)
@@ -212,6 +228,7 @@ async function copyTitle() {
       />
       <CommentaryGate
         v-else-if="shown === 'commentary'"
+        v-model:count="scriptLines"
         :lines="page.lines"
         :pending="pending === 'rerecord' ? (clip.action?.line ?? null) : null"
         :readonly="past"

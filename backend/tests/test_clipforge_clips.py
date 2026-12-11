@@ -3,6 +3,7 @@ into the clip, and commentary lines that never overlap."""
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
@@ -109,6 +110,58 @@ def test_clips_go_with_their_source(sessions, clips, source):
         db.delete(db.get(Source, source.id))
         db.commit()
     assert clips.of_source(source.id) == []
+
+
+def test_a_commentary_script_lists_exactly_the_chosen_number_of_lines():
+    schema = commentary._script_schema(7)
+    line = {"at": 0, "emotion": "excited", "text": "Go"}
+    with pytest.raises(ValidationError):
+        schema.model_validate({"intro": "Intro", "lines": [line] * 6})
+    script = schema.model_validate({"intro": "Intro", "lines": [line] * 7})
+    assert len(script.lines) == 7
+
+
+def test_every_emotion_has_a_delivery_and_bends_the_configured_voice(monkeypatch):
+    assert set(commentary.EMOTION_TUNING) == set(commentary.Emotion)
+    heard = {}
+
+    def fake(text, out, **settings):
+        heard.update(text=text, **settings)
+        return 1.5
+
+    monkeypatch.setattr(commentary, "synthesize", fake)
+    voice = Commentator(exaggeration=0.8, cfg_weight=0.3, speed=1.1)
+    line = commentary.Line(at=0, text="Oh no", emotion=commentary.Emotion.CALM)
+    recorded = commentary.record_line(line, Path("line.wav"), voice)
+    assert recorded.seconds == 1.5
+    assert heard["exaggeration"] == pytest.approx(0.6)  # calmer than the configured 0.8
+    assert heard["cfg_weight"] == pytest.approx(0.35)
+    assert heard["speed"] == pytest.approx(1.1 * 0.94)
+
+
+def test_a_line_can_get_another_emotion_when_rerecorded(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(commentary, "synthesize", lambda *a, **k: 1.2)
+    commentary.save(tmp_path, [commentary.Line(at=0, text="a", seconds=1),
+                               commentary.Line(at=3, text="b", seconds=1)])
+    lines = commentary.rerecord(tmp_path, 1, "", Commentator(), "shocked")
+    assert (lines[1].text, lines[1].emotion, lines[1].seconds) == ("b", commentary.Emotion.SHOCKED, 1.2)
+
+
+def test_the_commentary_line_count_is_chosen_and_bounded(clips, source):
+    clip = at(clips, clips.create_for(source)[0], "commentary")
+    assert clip.commentary_lines == 8  # the default for a new clip
+    for lines in (4, 16):
+        with pytest.raises(InvalidInputError):
+            clips.redo(clip.id, "", lines)
+    clip = clips.redo(clip.id, "", 12)
+    assert (clip.commentary_lines, clip.status) == (12, PipelineStatus.QUEUED)
+
+    commentary.save(Path(clip.folder), [commentary.Line(at=0, text="a", seconds=1)])
+    clip = at(clips, clip, "commentary")
+    clip = clips.rerecord(clip.id, 0, "", "shocked")
+    assert clip.action == {"type": "rerecord", "line": 0, "text": "", "emotion": "shocked"}
+    with pytest.raises(InvalidInputError):
+        clips.rerecord(at(clips, clip, "commentary").id, 0, "", "angry")
 
 
 def test_commentary_lines_never_overlap():

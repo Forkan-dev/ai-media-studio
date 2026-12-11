@@ -55,8 +55,8 @@ def set_mix(clip_id: int, body: Mix, clips: ClipService = Depends(clip_service))
 
 @router.post("/clips/{clip_id}/lines/{line}", response_model=ClipOut, status_code=status.HTTP_202_ACCEPTED)
 def rerecord(clip_id: int, line: int, body: LineEdit, clips: ClipService = Depends(clip_service)):
-    """Commentary gate: record one line again (same or edited words)."""
-    return clips.rerecord(clip_id, line, body.text)
+    """Commentary gate: record one line again (same or edited words, optionally another emotion)."""
+    return clips.rerecord(clip_id, line, body.text, body.emotion)
 
 
 @router.post("/clips/{clip_id}/approve", response_model=ClipOut, status_code=status.HTTP_202_ACCEPTED)
@@ -66,8 +66,8 @@ def approve(clip_id: int, auto: bool = False, clips: ClipService = Depends(clip_
 
 @router.post("/clips/{clip_id}/redo", response_model=ClipOut, status_code=status.HTTP_202_ACCEPTED)
 def redo(clip_id: int, body: Notes | None = None, clips: ClipService = Depends(clip_service)):
-    """Run the current step again (the commentary takes instructions)."""
-    return clips.prepare_redo(clip_id, body.notes if body else "")
+    """Run the current step again (the commentary takes instructions and a line count)."""
+    return clips.redo(clip_id, body.notes if body else "", body.lines if body else None)
 
 
 @router.post("/clips/{clip_id}/reopen/{stage}", response_model=ClipOut)

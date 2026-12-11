@@ -70,13 +70,18 @@ def render_final(video: Path, cut: Cut, frames: list[Frame], folder: Path, look:
     lines = commentary.load(folder)
     pre = commentary.preroll(lines)
     total = pre + cut.length
+    bed = folder / BED
+    bed_seconds = sf.info(str(bed)).duration
+    if abs(bed_seconds - cut.length) > 0.5:  # e.g. the removed parts changed after the audio step ran
+        raise RuntimeError(f"The game sound is {bed_seconds:.1f} s but the cut is {cut.length:.1f} s: "
+                           "separate the audio again")
     lines = timed(lines)
     voice = voice_track(folder, lines, total)
     captions = write_ass(caption_words(folder, lines), folder / CAPTIONS, size=(look.width, look.height),
                          font_size=look.caption_font_size, max_words=look.caption_max_words)
     delay = int(pre * 1000)  # the game sound starts with the gameplay
     framed = vertical(frames, cut, (look.width, look.height), aspect(video), FPS, out="g")
-    ffmpeg("-ss", f"{cut.start:.2f}", "-to", f"{cut.end:.2f}", "-i", str(video), "-i", str(folder / BED), "-i", str(voice),
+    ffmpeg("-ss", f"{cut.start:.2f}", "-to", f"{cut.end:.2f}", "-i", str(video), "-i", str(bed), "-i", str(voice),
            "-filter_complex",
            f"{video_filter(pre, look, captions, framed)};"
            f"[1:a]adelay={delay}:all=1,{duck(lines, look.duck_volume)}[b];[2:a]volume={look.voice_volume}[c];"

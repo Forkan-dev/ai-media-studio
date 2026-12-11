@@ -111,10 +111,12 @@ class Mix(BaseModel):
 
 class LineEdit(BaseModel):
     text: str = ""
+    emotion: str | None = None
 
 
 class Notes(BaseModel):
     notes: str = ""
+    lines: int | None = None
 
 
 @router.get("/clips/{clip_id}")
@@ -151,7 +153,7 @@ async def set_mix(clip_id: int, body: Mix):
 
 @router.post("/clips/{clip_id}/lines/{line}", status_code=202)
 async def rerecord(clip_id: int, line: int, body: LineEdit):
-    return await client.rerecord(clip_id, line, body.text)
+    return await client.rerecord(clip_id, line, body.text, body.emotion)
 
 
 @router.post("/clips/{clip_id}/approve", status_code=202)
@@ -161,7 +163,7 @@ async def approve_clip(clip_id: int, auto: bool = False):
 
 @router.post("/clips/{clip_id}/redo", status_code=202)
 async def redo_clip(clip_id: int, body: Notes | None = None):
-    return await client.redo_clip(clip_id, body.notes if body else "")
+    return await client.redo_clip(clip_id, body.notes if body else "", body.lines if body else None)
 
 
 @router.post("/clips/{clip_id}/reopen/{stage}")

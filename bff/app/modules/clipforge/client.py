@@ -80,16 +80,16 @@ async def set_mix(clip_id: int, body: dict[str, Any]) -> dict:
     return await system.put(f"{BASE}/clips/{clip_id}/mix", body)
 
 
-async def rerecord(clip_id: int, line: int, text: str) -> dict:
-    return await system.post(f"{BASE}/clips/{clip_id}/lines/{line}", {"text": text})
+async def rerecord(clip_id: int, line: int, text: str, emotion: str | None = None) -> dict:
+    return await system.post(f"{BASE}/clips/{clip_id}/lines/{line}", {"text": text, "emotion": emotion})
 
 
 async def approve_clip(clip_id: int, auto: bool) -> dict:
     return await system.post(f"{BASE}/clips/{clip_id}/approve?auto={str(auto).lower()}")
 
 
-async def redo_clip(clip_id: int, notes: str) -> dict:
-    return await system.post(f"{BASE}/clips/{clip_id}/redo", {"notes": notes})
+async def redo_clip(clip_id: int, notes: str, lines: int | None = None) -> dict:
+    return await system.post(f"{BASE}/clips/{clip_id}/redo", {"notes": notes, "lines": lines})
 
 
 async def reopen_clip(clip_id: int, stage: str) -> dict:

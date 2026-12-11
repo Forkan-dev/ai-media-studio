@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.clipforge.config import COMMENTARY_MAX_LINES, COMMENTARY_MIN_LINES
 from app.modules.clipforge.models import Voices
+from app.modules.clipforge.pipeline.commentary import Emotion
 from app.modules.clipforge.pipeline.cut import Removal
 from app.modules.clipforge.pipeline.framing import Frame
 
@@ -30,6 +32,7 @@ class ClipOut(BaseModel):
     end: float
     voices: str
     game_volume: float
+    commentary_lines: int  # spoken lines in the commentary (5 to 15; the intro counts)
     frames: list[FrameOut]  # how it turns vertical, in time order (none: centre crop)
     removals: list[RemovalOut]  # parts cut out of the middle, in time order
     stage: str
@@ -65,7 +68,9 @@ class Mix(BaseModel):
 
 class LineEdit(BaseModel):
     text: str = Field("", max_length=160)  # "" = the same words again
+    emotion: Emotion | None = None  # None = keep how the line is spoken
 
 
 class Notes(BaseModel):
     notes: str = Field("", max_length=2000)  # instructions for a redo (the commentary uses them)
+    lines: int | None = Field(None, ge=COMMENTARY_MIN_LINES, le=COMMENTARY_MAX_LINES)  # commentary lines

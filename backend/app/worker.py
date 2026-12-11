@@ -7,7 +7,7 @@ import logging
 import time
 
 from app.core.pipeline import PipelineService
-from app.core.worker_launcher import beat, hold_lock
+from app.core.worker_launcher import beat, code_stamp, hold_lock, restart
 from app.modules.clipforge.dependencies import clip_service, source_service
 from app.modules.studio.dependencies import job_service
 
@@ -46,9 +46,13 @@ def main() -> None:
     for service in services:
         if interrupted := service.recover_interrupted():
             log.warning("%ss cut off by the last stop, marked failed (retry them): %s", service.kind, interrupted)
+    stamp = code_stamp()
     log.info("worker ready")
     while True:
         beat()
+        if (now := code_stamp()) != stamp:  # a code change between items: reload instead of running stale code
+            log.info("code changed, restarting the worker")
+            restart(lock)  # does not return
         if not run_next(services):
             time.sleep(POLL_SECONDS)
 

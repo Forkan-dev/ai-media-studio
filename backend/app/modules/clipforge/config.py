@@ -10,12 +10,20 @@ from app.core.config import settings
 from app.core.errors import InvalidInputError
 
 SHORT_MIN_SECONDS, SHORT_MAX_SECONDS = 5, 180  # a YouTube Short: up to 3 minutes (compilation scenes can be short)
+COMMENTARY_MIN_LINES, COMMENTARY_MAX_LINES = 5, 15  # spoken lines per Short (the intro counts)
 
 
 def check_length(seconds: float) -> None:
     """A moment picked at the source gate must be a valid Short."""
     if not SHORT_MIN_SECONDS <= seconds <= SHORT_MAX_SECONDS:
         raise InvalidInputError(f"A clip is {SHORT_MIN_SECONDS} seconds to {SHORT_MAX_SECONDS // 60} minutes")
+
+
+def check_commentary_lines(lines: int) -> None:
+    """How many spoken lines a Short gets (the intro counts as one)."""
+    if not COMMENTARY_MIN_LINES <= lines <= COMMENTARY_MAX_LINES:
+        raise InvalidInputError(
+            f"A Short has {COMMENTARY_MIN_LINES} to {COMMENTARY_MAX_LINES} commentary lines")
 
 
 def check_min_length(seconds: float) -> None:

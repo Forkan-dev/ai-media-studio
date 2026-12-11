@@ -1,6 +1,7 @@
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
+from sqlalchemy import event
 from sqlalchemy import pool
 
 from alembic import context
@@ -68,6 +69,13 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+
+    if connectable.dialect.name == "sqlite":
+        @event.listens_for(connectable, "connect")
+        def _foreign_keys_off(dbapi_connection, _record) -> None:
+            """A batch migration recreates a table (copy, drop, rename). With foreign keys on, dropping the old
+            table deletes the rows that point at it (removed parts, frames): keep them until the rename."""
+            dbapi_connection.execute("PRAGMA foreign_keys=OFF")
 
     with connectable.connect() as connection:
         context.configure(

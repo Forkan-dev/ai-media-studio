@@ -24,6 +24,7 @@ class Clip(PipelineMixin, Base):
         UniqueConstraint("source_id", "moment_id"),  # approving a source twice adds no copies
         CheckConstraint("voices IN ('remove', 'quiet', 'keep')", name="clips_voices"),
         CheckConstraint('"end" > start', name="clips_cut"),
+        CheckConstraint("commentary_lines BETWEEN 5 AND 15", name="clips_commentary_lines"),
     )
 
     source_id: Mapped[int] = mapped_column(ForeignKey("sources.id", ondelete="CASCADE"), index=True)
@@ -34,6 +35,7 @@ class Clip(PipelineMixin, Base):
     end: Mapped[float] = mapped_column(Float)
     voices: Mapped[str] = mapped_column(String(8), default=Voices.REMOVE)
     game_volume: Mapped[float] = mapped_column(Float, default=1.0)  # 0-1.5 under the commentary
+    commentary_lines: Mapped[int] = mapped_column(Integer, default=8)  # spoken lines in the Short (intro counts)
     frames: Mapped[list[ClipFrame]] = relationship(order_by=ClipFrame.at, cascade="all, delete-orphan",
                                                    lazy="selectin", passive_deletes=True)
     removals: Mapped[list[ClipRemoval]] = relationship(order_by=ClipRemoval.start, cascade="all, delete-orphan",

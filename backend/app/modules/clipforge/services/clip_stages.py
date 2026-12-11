@@ -139,7 +139,8 @@ class CommentaryStage(Stage[ClipContext]):
         a = analyze.cover(a, ctx.video, ctx.audio, ctx.source.title, c.start, c.end, ctx.report)
         analyze.save(ctx.folder, a)
         ctx.report("Writing the commentary")
-        lines = commentary.write(a, ctx.cut, c.title, c.category, ctx.source.title, voice.persona, ctx.notes())
+        lines = commentary.write(a, ctx.cut, c.title, c.category, ctx.source.title, voice.persona,
+                                 count=c.commentary_lines, notes=ctx.notes())
         unload()  # memory for the voice model
         lines = commentary.record(lines, ctx.folder, voice, ctx.length, ctx.report)
         return commentary.overflow(lines, ctx.length)
@@ -147,7 +148,8 @@ class CommentaryStage(Stage[ClipContext]):
     def run_action(self, ctx: ClipContext, action: dict) -> None:
         if action["type"] != "rerecord":
             return super().run_action(ctx, action)
-        commentary.rerecord(ctx.folder, action["line"], action.get("text", ""), ctx.commentator())
+        commentary.rerecord(ctx.folder, action["line"], action.get("text", ""), ctx.commentator(),
+                            action.get("emotion"))
 
 
 class RenderStage(Stage[ClipContext]):

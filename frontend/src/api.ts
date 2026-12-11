@@ -161,6 +161,7 @@ export interface Clip extends PipelineItem {
   end: number
   voices: Voices
   game_volume: number
+  commentary_lines: number // spoken lines in the commentary (5 to 15; the intro counts)
   frames: Frame[] // in time order; none = centre crop
   removals: Removal[] // in time order
   action: { type: string; line?: number } | null // a queued change at the gate
@@ -187,7 +188,9 @@ export interface CommentatorPage {
 export interface CommentaryLine {
   at: number // seconds from the clip's start
   text: string
+  emotion: string // calm / serious / tense / excited / hyped / shocked / amused / disgusted
   seconds: number
+  intro: boolean
   audio: string | null
 }
 
@@ -250,7 +253,12 @@ export interface JobPage {
   script: { text: string; review: ScriptReview | null } | null
   scenes: Scene[]
   thumbnail: { plan: { text: string; text_options: string[] }; image: string | null } | null
-  metadata: { youtube_title: string; youtube_description: string; tags: string[]; hashtags: string[] } | null
+  metadata: {
+    youtube_title: string
+    youtube_description: string
+    tags: string[]
+    hashtags: string[]
+  } | null
   video: string | null
 }
 
