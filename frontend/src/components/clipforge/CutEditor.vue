@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** Move a moment's start / end anywhere in the source video: nudge by seconds, or set to where the player is. */
-import { computed } from 'vue'
+/** Move a moment's start / end anywhere in the source video: nudge by seconds, type the exact time,
+ *  or set it to where the player is. */
+import { computed, ref, watch } from 'vue'
 import { Crosshair, Minus, Plus } from 'lucide-vue-next'
 import type { Removal } from '@/api'
 import { kept, merged, MAX_SECONDS, MIN_SECONDS, total } from '@/cut'
@@ -38,9 +39,83 @@ function apply(cut: [number, number] | null) {
 }
 
 const edges = computed(() => [
-  { label: 'Start', value: props.start, to: startTo },
-  { label: 'End', value: props.end, to: endTo },
+  { label: 'Start' as const, value: props.start, to: startTo },
+  { label: 'End' as const, value: props.end, to: endTo },
 ])
+
+// ---------- the times, editable: m:ss, h:mm:ss or plain seconds ----------
+type Edge = 'Start' | 'End'
+/** "15:10" / "1:02:05.5" / "910" -> seconds, or null if it is not a time. */
+function seconds(text: string): number | null {
+  const parts = text.trim().split(':')
+  if (!text.trim() || parts.length > 3) return null
+  let n = 0
+  for (const part of parts) {
+    if (!/^\d+(\.\d+)?$/.test(part.trim())) return null
+    n = n * 60 + Number(part)
+  }
+  return Number.isFinite(n) ? n : null
+}
+
+const edgeValue = (edge: Edge) => (edge === 'Start' ? props.start : props.end)
+/** A time for the field: with a tenth when the cut is not on a whole second. */
+const show = (t: number) => {
+  const r = Math.round(t * 10) / 10
+  const whole = Math.floor(r)
+  return Number.isInteger(r) ? clock(r) : `${clock(whole)}.${Math.round((r - whole) * 10)}`
+}
+const drafts = ref<Record<Edge, string>>({ Start: show(props.start), End: show(props.end) })
+const editing = ref<Edge | null>(null)
+const invalid = ref<Edge | null>(null)
+let invalidTimer: ReturnType<typeof setTimeout> | undefined
+
+// the cut can change from elsewhere (a nudge, a drag): show the saved time, unless it is being typed
+watch(
+  () => [props.start, props.end] as const,
+  ([start, end]) => {
+    if (editing.value !== 'Start') drafts.value.Start = show(start)
+    if (editing.value !== 'End') drafts.value.End = show(end)
+  },
+)
+
+function commit(edge: Edge) {
+  editing.value = null
+  clearTimeout(invalidTimer)
+  if (props.disabled) {
+    drafts.value[edge] = show(edgeValue(edge))
+    return
+  }
+  const t = seconds(drafts.value[edge])
+  const cut = t === null ? null : edge === 'Start' ? startTo(t) : endTo(t)
+  if (!cut) {
+    drafts.value[edge] = show(edgeValue(edge)) // not a time, or would break the cut's length
+    invalid.value = edge
+    invalidTimer = setTimeout(() => (invalid.value = null), 1500)
+    return
+  }
+  if (cut[0] !== props.start || cut[1] !== props.end) apply(cut) // a blur with no change does nothing
+  drafts.value[edge] = show(edge === 'Start' ? cut[0] : cut[1])
+  invalid.value = null
+}
+
+function begin(edge: Edge, event: FocusEvent) {
+  editing.value = edge
+  invalid.value = null
+  const input = event.target as HTMLInputElement
+  requestAnimationFrame(() => input.select()) // type over the whole time
+}
+
+function cancel(edge: Edge, event: KeyboardEvent) {
+  drafts.value[edge] = show(edgeValue(edge))
+  ;(event.target as HTMLInputElement).blur()
+}
+
+function bump(edge: Edge, by: number) {
+  const cut = edge === 'Start' ? startTo(edgeValue(edge) + by) : endTo(edgeValue(edge) + by)
+  apply(cut)
+  drafts.value[edge] = show(cut ? (edge === 'Start' ? cut[0] : cut[1]) : edgeValue(edge))
+  invalid.value = null
+}
 </script>
 
 <template>
@@ -58,7 +133,24 @@ const edges = computed(() => [
         >
           <Minus v-if="step === -1" class="size-3" /><span v-else>−5</span>
         </button>
-        <span class="w-16 text-center text-sm tabular-nums">{{ clock(e.value) }}</span>
+        <input
+          :value="drafts[e.label]"
+          type="text"
+          class="time"
+          :class="invalid === e.label && 'ring-1 ring-bad'"
+          :disabled="disabled"
+          :aria-label="`${e.label} time`"
+          title="Type m:ss (e.g. 15:10), h:mm:ss or seconds"
+          spellcheck="false"
+          autocomplete="off"
+          @input="drafts[e.label] = ($event.target as HTMLInputElement).value"
+          @focus="begin(e.label, $event)"
+          @blur="commit(e.label)"
+          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+          @keydown.esc.prevent="cancel(e.label, $event)"
+          @keydown.up.prevent="bump(e.label, $event.shiftKey ? 5 : 1)"
+          @keydown.down.prevent="bump(e.label, $event.shiftKey ? -5 : -1)"
+        />
         <button
           v-for="step in [1, 5]"
           :key="step"
@@ -79,8 +171,11 @@ const edges = computed(() => [
         <Crosshair class="size-3.5" />Here
       </button>
     </div>
-    <p class="text-right text-xs text-muted">
-      Length <span class="tabular-nums text-fg">{{ Math.round(length) }}s</span> · 5s to 3 min
+    <p class="flex flex-wrap justify-between gap-x-3 text-xs text-muted">
+      <span>Click a time to type it (m:ss) · ↑↓ 1s</span>
+      <span>
+        Length <span class="tabular-nums text-fg">{{ Math.round(length) }}s</span> · 5s to 3 min
+      </span>
     </p>
   </div>
 </template>
@@ -90,5 +185,9 @@ const edges = computed(() => [
 
 .nudge {
   @apply flex h-8 min-w-8 items-center justify-center text-xs text-muted transition hover:text-accent disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:text-muted;
+}
+
+.time {
+  @apply h-8 w-20 rounded-md bg-bg/50 px-1 text-center text-sm tabular-nums text-fg outline-none transition hover:bg-bg/70 focus:bg-bg focus:ring-2 focus:ring-accent/40 disabled:cursor-not-allowed;
 }
 </style>
